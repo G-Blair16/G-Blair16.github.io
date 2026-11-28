@@ -8,10 +8,12 @@ This folder contains the automation for the daily cybersecurity draft pipeline.
 - It picks one defender-relevant story, skips URLs already covered in `automation/covered/`.
 - It writes:
   - `_x_queue/YYYY-MM-DD.txt` — X post text + blank line + source URL
+  - `_linkedin_queue/YYYY-MM-DD.txt` — LinkedIn draft text
   - `_posts/YYYY-MM-DD-*.md` — Jekyll blog draft on blog days / forced runs
   - `automation/covered/YYYY-MM-DD.txt` — covered source URLs (one file per day)
   - `automation/draft_pr_body.md` — PR body used by the workflow
-- `make_intent.py` converts a queue file into a GitHub issue body with an `https://x.com/intent/tweet?text=...` link.
+  - `automation/draft_summary.md` — run summary for GitHub Actions job summary
+- `make_intent.py` converts queue files into a GitHub issue body with an X intent link and a LinkedIn share link. LinkedIn’s official `share-offsite` URL only pre-fills the URL, so the issue includes copyable LinkedIn text.
 
 ## Current LLM status
 
