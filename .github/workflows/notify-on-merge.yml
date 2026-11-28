@@ -1,0 +1,66 @@
+name: Notify on merged X draft
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "_x_queue/*.txt"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Find added queue files
+        id: added
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            files=$(git ls-files '_x_queue/*.txt')
+          else
+            files=$(git diff --name-only --diff-filter=A "$BEFORE" "$SHA" -- '_x_queue/*.txt' || true)
+          fi
+          {
+            echo "files<<EOF"
+            echo "$files"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create issues for added drafts
+        if: steps.added.outputs.files != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            body_file=$(mktemp)
+            python automation/make_intent.py "$file" > "$body_file"
+            title="Post to X: $(basename "$file" .txt)"
+            if gh issue create --repo "$REPO" --title "$title" --body-file "$body_file" --assignee "$OWNER"; then
+              echo "Created issue for $file"
+            else
+              echo "Assignee failed, retrying without assignee for $file"
+              gh issue create --repo "$REPO" --title "$title" --body-file "$body_file"
+            fi
+            rm -f "$body_file"
+          done <<< "${{ steps.added.outputs.files }}"

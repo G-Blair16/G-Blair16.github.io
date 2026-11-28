@@ -1,0 +1,28 @@
+---
+layout: default
+---
+<main class="content">
+  <article class="section post">
+    <div class="sec-body post-body">
+      <p class="post-back"><a href="{{ '/blog/' | relative_url }}">&larr; Back to blog</a></p>
+      <header class="post-header">
+        <p class="post-meta"><time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%B %-d, %Y" }}</time>{% if page.author %} · {{ page.author }}{% endif %}</p>
+        <h1 class="post-title">{{ page.title }}</h1>
+        {% if page.description %}<p class="post-description">{{ page.description }}</p>{% endif %}
+        {% if page.tags and page.tags.size > 0 %}
+        <ul class="tag-list" aria-label="Tags">
+          {% for tag in page.tags %}
+          <li class="tag">{{ tag }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if page.source %}
+        <p class="post-source">Source: <a href="{{ page.source }}" target="_blank" rel="noopener noreferrer">{{ page.source }}</a></p>
+        {% endif %}
+      </header>
+      <div class="post-content">
+        {{ content }}
+      </div>
+    </div>
+  </article>
+</main>
