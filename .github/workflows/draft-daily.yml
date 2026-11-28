@@ -71,6 +71,15 @@ jobs:
           fi
           python automation/draft.py $args
 
+      - name: Write run summary
+        if: always()
+        run: |
+          if [ -f automation/draft_summary.md ]; then
+            cat automation/draft_summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No draft summary generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Detect changes
         id: changes
         run: |
@@ -91,7 +100,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
-          git add _x_queue automation/covered _posts
+          git add _x_queue _linkedin_queue automation/covered _posts
           if git diff --cached --quiet; then
             echo "No staged draft changes."
             exit 0

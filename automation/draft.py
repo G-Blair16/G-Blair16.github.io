@@ -18,7 +18,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import feedparser
 import requests
@@ -26,6 +26,7 @@ import trafilatura
 
 ROOT = Path(__file__).resolve().parents[1]
 QUEUE_DIR = ROOT / "_x_queue"
+LINKEDIN_QUEUE_DIR = ROOT / "_linkedin_queue"
 POSTS_DIR = ROOT / "_posts"
 COVERED_DIR = ROOT / "automation" / "covered"
 
@@ -124,6 +125,26 @@ def slugify(text: str) -> str:
     text = text.lower()
     text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
     return text[:60].strip("-") or "cyber-update"
+
+
+def normalize_url(url: str) -> str:
+    url = (url or "").strip()
+    if not url:
+        return ""
+    try:
+        p = urlparse(url)
+        scheme = (p.scheme or "https").lower()
+        netloc = p.netloc.lower()
+        if netloc.startswith("www."):
+            netloc = netloc[4:]
+        path = re.sub(r"/+", "/", p.path or "/")
+        if path != "/":
+            path = path.rstrip("/")
+        drop = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id", "ref", "source"}
+        query = [(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True) if k.lower() not in drop]
+        return urlunparse((scheme, netloc, path, "", urlencode(query, doseq=True), ""))
+    except Exception:
+        return url.strip()
 
 
 def load_covered_urls() -> set[str]:
@@ -244,14 +265,29 @@ def score_candidate(c: Candidate) -> int:
     return score
 
 
+def title_fingerprint(title: str) -> str:
+    words = re.findall(r"[a-z0-9]+", (title or "").lower())
+    stop = {"the", "a", "an", "and", "or", "to", "for", "of", "in", "on", "with", "as", "at", "by", "from", "is", "are"}
+    toks = [w for w in words if w not in stop and len(w) > 2]
+    return " ".join(toks[:12])
+
+
 def dedupe_candidates(candidates: list[Candidate], covered: set[str]) -> list[Candidate]:
+    covered_norm = {normalize_url(u) for u in covered if u}
     seen: set[str] = set()
+    seen_titles: set[str] = set()
     out: list[Candidate] = []
     for c in candidates:
-        key = c.url.strip()
-        if not key or key in covered or key in seen:
+        key = normalize_url(c.url)
+        raw = c.url.strip()
+        tfp = title_fingerprint(c.title)
+        if not raw or key in covered_norm or key in seen:
+            continue
+        if tfp and tfp in seen_titles:
             continue
         seen.add(key)
+        if tfp:
+            seen_titles.add(tfp)
         out.append(c)
     return out
 
@@ -283,39 +319,91 @@ def build_x_post(candidate: Candidate) -> str:
     return base
 
 
+def build_linkedin_post(candidate: Candidate) -> str:
+    title = clean_text(candidate.title, 180)
+    summary = clean_text(candidate.summary, 300)
+    lines = [
+        f"Cybersecurity update: {title}",
+        "",
+        summary if summary else "Summary is limited; review the original source for full details.",
+        "",
+        "Defender note: verify the details against the original source and prioritize action based on exposure in your environment.",
+        "",
+        f"Source: {candidate.url}",
+    ]
+    return "\n".join(lines).strip()
+
+
+def extract_cves(*texts: str) -> list[str]:
+    seen = set()
+    out = []
+    for text in texts:
+        for m in re.finditer(r"\bCVE-\d{4}-\d{4,7}\b", text or "", flags=re.IGNORECASE):
+            cve = m.group(0).upper()
+            if cve not in seen:
+                seen.add(cve)
+                out.append(cve)
+    return out
+
+
+def validate_draft(candidate: Candidate, x_post: str, linkedin_post: str) -> list[str]:
+    issues = []
+    if not candidate.title.strip():
+        issues.append("missing title")
+    if not candidate.url.strip().startswith(("http://", "https://")):
+        issues.append("invalid source url")
+    if len(x_post.strip()) > X_MAX_CHARS:
+        issues.append("x post too long")
+    if not linkedin_post.strip():
+        issues.append("missing linkedin post")
+    return issues
+
+
 def build_blog_markdown(candidate: Candidate, article_text: str, date_str: str) -> str:
     title = clean_text(candidate.title)
-    slug_date = date_str
-    summary = clean_text(candidate.summary, 280) or "Source summary was limited; see the linked source for full details."
-    article_note = clean_text(article_text, 1200)
-    what_happened = summary
-    technical = article_note if article_note else "Technical details were limited in the extracted source text. Review the original source before acting on this item."
-    impact = "Potential impact depends on the affected products, exposure, and how quickly defenders validate and remediate."
-    defenders = [
-        "Identify affected assets and versions in your environment.",
-        "Apply vendor patches or mitigations where available.",
-        "Monitor logs and detections for related indicators or unusual activity.",
-        "Review the original source before taking action."
-    ]
-    source_line = candidate.url
+    summary = clean_text(candidate.summary, 320) or "Source summary was limited; see the linked source for full details."
+    article_note = clean_text(article_text, 1800)
+    cves = extract_cves(candidate.title, candidate.summary, article_text)
+    lowered = f"{candidate.title} {candidate.summary} {article_text}".lower()
+
     tags = ["cybersecurity"]
-    lowered = f"{candidate.title} {candidate.summary}".lower()
-    if "cve-" in lowered or candidate.kind == "kev":
+    if cves or "vulnerability" in lowered or candidate.kind == "kev":
         tags.append("vulnerability")
     if "ransomware" in lowered:
         tags.append("ransomware")
-    if "breach" in lowered:
+    if "breach" in lowered or "data leak" in lowered:
         tags.append("breach")
     if "phishing" in lowered:
         tags.append("phishing")
+    if "malware" in lowered:
+        tags.append("malware")
     tags = list(dict.fromkeys(tags))
 
+    technical = article_note if article_note else "Technical details were limited in the extracted source text."
+    unknowns = [
+        "Full affected version ranges and patch status should be confirmed from the original source/vendor advisory.",
+        "Any attribution, victim scope, or exploitation scale not explicitly stated in the source is unknown.",
+    ]
+    if cves:
+        unknowns.insert(0, f"Confirm CVE details and remediation status for: {', '.join(cves)}.")
+
+    defenders = [
+        "Identify affected assets, versions, and internet exposure in your environment.",
+        "Apply vendor patches or mitigations as soon as they are available and validated.",
+        "Review logs, EDR, email, and network telemetry for related suspicious activity.",
+        "Increase monitoring around affected systems and enforce least privilege where possible.",
+        "Communicate verified findings to stakeholders before taking disruptive action.",
+    ]
+    if candidate.kind == "kev":
+        defenders.insert(0, "Treat this as a CISA KEV item: prioritize remediation for exposed or business-critical assets.")
+
     fm_tags = ", ".join(f'"{t}"' for t in tags)
+    cve_line = f"**CVEs mentioned:** {', '.join(cves)}" if cves else "**CVEs mentioned:** None explicitly identified in extracted source text."
     body = f"""---
 title: "{title.replace('"', "'")}"
-date: {slug_date}
+date: {date_str}
 tags: [{fm_tags}]
-source: "{source_line}"
+source: "{candidate.url}"
 description: "{summary.replace('"', "'")}"
 ---
 
@@ -323,11 +411,13 @@ description: "{summary.replace('"', "'")}"
 
 {summary}
 
+{cve_line}
+
 ## What happened
 
-{what_happened}
+{summary}
 
-Source: [{candidate.source}]({source_line})
+Source: [{candidate.source}]({candidate.url})
 
 ## Technical details
 
@@ -335,19 +425,23 @@ Source: [{candidate.source}]({source_line})
 
 ## Impact
 
-{impact}
+Potential impact depends on affected products, configuration, exposure, and how quickly defenders validate and remediate. Organizations should assess risk in their own environment rather than assuming impact from headlines alone.
 
 ## What defenders should do
 
 {chr(10).join(f'- {d}' for d in defenders)}
 
+## What is unknown
+
+{chr(10).join(f'- {u}' for u in unknowns)}
+
 ## Takeaway
 
-Defenders should treat this as a source-backed alert and verify the details against the original reporting. Prioritize confirmation and remediation based on exposure in your own environment.
+Defenders should treat this as a source-backed alert and verify the details against the original reporting. Prioritize confirmation and remediation based on exposure and business risk in your own environment.
 
 ## Sources
 
-- [{candidate.source}]({source_line})
+- [{candidate.source}]({candidate.url})
 
 Compiled from source material; reviewed and edited by the author.
 """
@@ -361,6 +455,13 @@ def write_queue(date_str: str, post_text: str, source_url: str) -> Path:
     return path
 
 
+def write_linkedin_queue(date_str: str, post_text: str) -> Path:
+    LINKEDIN_QUEUE_DIR.mkdir(parents=True, exist_ok=True)
+    path = LINKEDIN_QUEUE_DIR / f"{date_str}.txt"
+    path.write_text(post_text.strip() + "\n", encoding="utf-8")
+    return path
+
+
 def write_blog_post(date_str: str, candidate: Candidate, article_text: str) -> Path:
     POSTS_DIR.mkdir(parents=True, exist_ok=True)
     slug = slugify(candidate.title)
@@ -369,7 +470,7 @@ def write_blog_post(date_str: str, candidate: Candidate, article_text: str) -> P
     return path
 
 
-def write_pr_body(date_str: str, candidate: Candidate, x_post: str, blog_path: Path | None, candidates: list[Candidate]) -> Path:
+def write_pr_body(date_str: str, candidate: Candidate, x_post: str, linkedin_post: str, blog_path: Path | None, candidates: list[Candidate]) -> Path:
     body_path = ROOT / "automation" / "draft_pr_body.md"
     why = [
         f"- Selected **{candidate.title}** from **{candidate.source}**.",
@@ -378,7 +479,7 @@ def write_pr_body(date_str: str, candidate: Candidate, x_post: str, blog_path: P
     ]
     if candidate.kind == "kev":
         why.append("- Item came from CISA KEV recent additions (linked to NVD).")
-    blog_line = f"- Blog draft: `{blog_path.relative_to(ROOT).as_posix()}`" if blog_path else "- Blog draft: none (headline-only/fallback or non-blog day)."
+    blog_line = f"- Blog draft: `{blog_path.relative_to(ROOT).as_posix()}`" if blog_path else "- Blog draft: none (non-blog day)."
     runner_up = candidates[1] if len(candidates) > 1 else None
     runner_up_line = f"- Runner-up considered: {runner_up.title} ({runner_up.source})" if runner_up else "- Runner-up considered: none."
     content = f"""## Daily cybersecurity draft — {date_str}
@@ -398,18 +499,41 @@ def write_pr_body(date_str: str, candidate: Candidate, x_post: str, blog_path: P
 {candidate.url}
 ```
 
+### Drafted LinkedIn post
+```text
+{linkedin_post}
+```
+
 ### Outputs
 - X queue: `_x_queue/{date_str}.txt`
+- LinkedIn queue: `_linkedin_queue/{date_str}.txt`
 {blog_line}
 - Covered log: `automation/covered/{date_str}.txt`
 
 ### Review checklist
 - [ ] Verify claims against the source.
 - [ ] Edit text in this PR if needed.
-- [ ] Merge = publish the blog post (if present) and create a one-tap X intent issue.
+- [ ] Merge = publish the blog post (if present) and create a one-tap X/LinkedIn share issue.
 """
     body_path.write_text(content, encoding="utf-8")
     return body_path
+
+
+def write_run_summary(date_str: str, candidate: Candidate, x_post: str, blog_path: Path | None, candidates: list[Candidate]) -> Path:
+    path = ROOT / "automation" / "draft_summary.md"
+    runner_up = candidates[1] if len(candidates) > 1 else None
+    lines = [
+        f"## Draft run summary ({date_str})",
+        "",
+        f"- Selected: **{candidate.title}** ({candidate.source})",
+        f"- Source: {candidate.url}",
+        f"- X post length: {len(x_post)} chars",
+        f"- Blog draft: {blog_path.relative_to(ROOT).as_posix() if blog_path else 'none'}",
+        f"- Runner-up: {runner_up.title if runner_up else 'none'}",
+        f"- Candidates considered: {len(candidates)}",
+    ]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
 
 
 def is_blog_day(reference: dt.datetime, blog_weekdays: str, force_blog: bool) -> bool:
@@ -432,10 +556,25 @@ def draft(reference: dt.datetime | None = None, force_blog: bool = False) -> dic
         log("No new candidates found.")
         return {"drafted": False, "reason": "no-candidates"}
 
-    selected = candidates[0]
-    article_text = fetch_article_text(selected.url)
-    x_post = build_x_post(selected)
+    selected = None
+    article_text = ""
+    x_post = ""
+    linkedin_post = ""
+    for cand in candidates[:10]:
+        at = fetch_article_text(cand.url)
+        xp = build_x_post(cand)
+        lp = build_linkedin_post(cand)
+        issues = validate_draft(cand, xp, lp)
+        if issues:
+            log(f"Skipping candidate due to validation: {cand.url} ({', '.join(issues)})")
+            continue
+        selected, article_text, x_post, linkedin_post = cand, at, xp, lp
+        break
+    if selected is None:
+        log("No candidates passed validation.")
+        return {"drafted": False, "reason": "validation-failed"}
     queue_path = write_queue(date_str, x_post, selected.url)
+    linkedin_queue_path = write_linkedin_queue(date_str, linkedin_post)
 
     blog_path = None
     blog_day = is_blog_day(reference, blog_weekdays, force_blog)
@@ -447,12 +586,14 @@ def draft(reference: dt.datetime | None = None, force_blog: bool = False) -> dic
         blog_path = write_blog_post(date_str, selected, article_text)
 
     covered_path = record_covered(date_str, [selected.url])
-    pr_body_path = write_pr_body(date_str, selected, x_post, blog_path, candidates)
+    pr_body_path = write_pr_body(date_str, selected, x_post, linkedin_post, blog_path, candidates)
+    write_run_summary(date_str, selected, x_post, blog_path, candidates)
     return {
         "drafted": True,
         "date": date_str,
         "selected": selected,
         "queue_path": str(queue_path),
+        "linkedin_queue_path": str(linkedin_queue_path),
         "blog_path": str(blog_path) if blog_path else None,
         "covered_path": str(covered_path),
         "pr_body_path": str(pr_body_path),

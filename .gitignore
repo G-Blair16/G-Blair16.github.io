@@ -10,3 +10,4 @@ __pycache__/
 .venv/
 
 automation/draft_pr_body.md
+automation/draft_summary.md

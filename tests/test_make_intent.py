@@ -30,3 +30,12 @@ def test_build_issue_body_contains_link_and_blockquote(tmp_path: Path):
 
 def test_build_tweet_text_appends_source():
     assert build_tweet_text("Headline", "https://example.com") == "Headline\n\nhttps://example.com"
+
+
+def test_build_issue_body_includes_linkedin(tmp_path: Path):
+    p = tmp_path / "_x_queue" / "2026-11-29.txt"
+    p.parent.mkdir(parents=True)
+    body = build_issue_body(p, "Cybersecurity update: Example", "https://example.com/story", linkedin_text="LinkedIn draft")
+    assert "Open LinkedIn share dialog" in body
+    assert "linkedin.com/sharing/share-offsite/?url=" in body
+    assert "LinkedIn draft" in body
