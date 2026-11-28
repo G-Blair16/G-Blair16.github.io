@@ -1,0 +1,31 @@
+title: Geofrey Blair Mujjabi
+description: IT and network professional based in Kampala, Uganda.
+url: "https://g-blair16.github.io"
+baseurl: ""
+author:
+  name: Geofrey Blair Mujjabi
+  email: 
+permalink: /blog/:year/:month/:day/:title/
+plugins:
+  - jekyll-feed
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+      author: Geofrey Blair Mujjabi
+      tags: []
+      source: ""
+exclude:
+  - README.md
+  - automation
+  - .github
+  - vendor
+  - Gemfile
+  - Gemfile.lock
+  - node_modules
+  - _x_queue
+  - tests
+  - .venv
+  - .pytest_cache
