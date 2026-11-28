@@ -1,1 +1,2 @@
 https://www.bleepingcomputer.com/news/security/unpatched-cacti-zero-day-with-public-poc-gives-remote-code-execution/
+https://nvd.nist.gov/vuln/detail/CVE-2026-120705
