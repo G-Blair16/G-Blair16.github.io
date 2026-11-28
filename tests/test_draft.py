@@ -24,6 +24,7 @@ class FakeResponse:
 def setup_paths(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(draft, "ROOT", tmp_path)
     monkeypatch.setattr(draft, "QUEUE_DIR", tmp_path / "_x_queue")
+    monkeypatch.setattr(draft, "LINKEDIN_QUEUE_DIR", tmp_path / "_linkedin_queue")
     monkeypatch.setattr(draft, "POSTS_DIR", tmp_path / "_posts")
     monkeypatch.setattr(draft, "COVERED_DIR", tmp_path / "automation" / "covered")
     (tmp_path / "automation").mkdir(parents=True, exist_ok=True)
@@ -54,8 +55,10 @@ def test_draft_normal_path_with_forced_blog(monkeypatch, tmp_path: Path):
 
     assert result["drafted"] is True
     queue = tmp_path / "_x_queue" / "2026-11-29.txt"
+    linkedin_queue = tmp_path / "_linkedin_queue" / "2026-11-29.txt"
     covered = tmp_path / "automation" / "covered" / "2026-11-29.txt"
     assert queue.exists()
+    assert linkedin_queue.exists()
     assert covered.exists()
     assert "https://example.com/router" in covered.read_text(encoding="utf-8")
     queue_text = queue.read_text(encoding="utf-8")
