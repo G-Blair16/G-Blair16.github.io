@@ -27,7 +27,7 @@ jobs:
       USE_LLM: "false"   # Fallback-only default; GitHub Models retired 2026-07-30.
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
