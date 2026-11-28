@@ -1,0 +1,111 @@
+name: Draft daily cyber post
+
+on:
+  schedule:
+    - cron: "0 5 * * *" # 08:00 Kampala (UTC+3)
+  workflow_dispatch:
+    inputs:
+      force_blog:
+        description: "Force a blog draft"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: draft-daily-cyber-post
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    env:
+      BLOG_WEEKDAYS: "4" # Friday=4 (Mon=0). Comma-separated values supported.
+      USE_LLM: "false"   # Fallback-only default; GitHub Models retired 2026-07-30.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: automation/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r automation/requirements.txt
+
+      - name: Ensure auto-draft label exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create auto-draft --color 0E8A16 --description "Automated cybersecurity draft" || true
+
+      - name: Close open auto-draft PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prs=$(gh pr list --state open --label auto-draft --json number --jq '.[].number')
+          for pr in $prs; do
+            gh pr close "$pr" --comment "Closed automatically because a newer draft run is starting."
+          done
+
+      - name: Run draft script
+        id: draft
+        env:
+          FORCE_BLOG: ${{ inputs.force_blog || false }}
+        run: |
+          set -euo pipefail
+          args=""
+          if [ "${FORCE_BLOG}" = "true" ]; then
+            args="--force-blog"
+          fi
+          python automation/draft.py $args
+
+      - name: Detect changes
+        id: changes
+        run: |
+          if git diff --quiet && git diff --cached --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit and open PR
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          date_str=$(date -u +%F)
+          branch="draft/${date_str}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add _x_queue automation/covered _posts automation/draft_pr_body.md
+          if git diff --cached --quiet; then
+            echo "No staged draft changes."
+            exit 0
+          fi
+          git commit -m "chore: draft cyber post for ${date_str}"
+          git push --force-with-lease origin "$branch"
+          body_file="automation/draft_pr_body.md"
+          if [ ! -f "$body_file" ]; then
+            echo "## Daily cybersecurity draft" > "$body_file"
+            echo "Draft generated, but PR body file was missing." >> "$body_file"
+          fi
+          existing=$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --title "Draft cyber post ${date_str}" --body-file "$body_file"
+          else
+            gh pr create --base main --head "$branch" --title "Draft cyber post ${date_str}" --body-file "$body_file" --label auto-draft
+          fi
