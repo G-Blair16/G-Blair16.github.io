@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build a GitHub issue body with an X web intent link for a queued post.
+"""Build a GitHub issue body with X and LinkedIn share helpers for a queued post.
 
 Usage:
-    python automation/make_intent.py _x_queue/YYYY-MM-DD.txt
+    python automation/make_intent.py _x_queue/YYYY-MM-DD.txt [--linkedin _linkedin_queue/YYYY-MM-DD.txt]
 
-The queue file format is:
+Queue file format:
     <post text>
 
     <source URL>
@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 
 X_INTENT_BASE = "https://x.com/intent/tweet?text="
+LINKEDIN_SHARE_BASE = "https://www.linkedin.com/sharing/share-offsite/?url="
 
 
 def parse_queue_file(path: Path) -> tuple[str, str]:
@@ -40,32 +41,75 @@ def build_tweet_text(post_text: str, source_url: str) -> str:
     return post_text
 
 
-def build_intent_url(tweet_text: str) -> str:
+def build_x_intent_url(tweet_text: str) -> str:
     return X_INTENT_BASE + quote(tweet_text, safe="")
 
 
-def build_issue_body(path: Path, post_text: str, source_url: str) -> str:
+# Backward-compatible alias
+build_intent_url = build_x_intent_url
+
+
+def build_linkedin_share_url(source_url: str) -> str:
+    return LINKEDIN_SHARE_BASE + quote(source_url.strip(), safe="")
+
+
+def load_optional_text(path: str | None) -> str:
+    if not path:
+        return ""
+    p = Path(path)
+    if not p.exists():
+        return ""
+    return p.read_text(encoding="utf-8").strip()
+
+
+def blockquote(text: str) -> str:
+    return "\n".join(f"> {line}" if line else ">" for line in text.splitlines())
+
+
+def build_issue_body(path: Path, post_text: str, source_url: str, linkedin_text: str = "") -> str:
     tweet_text = build_tweet_text(post_text, source_url)
-    intent_url = build_intent_url(tweet_text)
-    quoted = "\n".join(f"> {line}" if line else ">" for line in tweet_text.splitlines())
-    return (
-        f"## Daily cybersecurity post ready\n\n"
-        f"Queue file: `{path.as_posix()}`\n\n"
-        f"### One-tap post\n\n"
-        f"[Open in X with the post pre-filled]({intent_url})\n\n"
-        f"### Post text\n\n"
-        f"{quoted}\n\n"
-        f"After posting, close this issue."
-    )
+    x_intent_url = build_x_intent_url(tweet_text)
+    linkedin_share_url = build_linkedin_share_url(source_url) if source_url else ""
+    linkedin_text = linkedin_text.strip() or f"{post_text.strip()}\n\n{source_url.strip()}".strip()
+
+    lines = [
+        "## Daily cybersecurity post ready",
+        "",
+        f"Queue file: `{path.as_posix()}`",
+        "",
+        "### X (pre-filled)",
+        "",
+        f"[Open in X with the post pre-filled]({x_intent_url})",
+        "",
+        blockquote(tweet_text),
+        "",
+        "### LinkedIn (copy text, then share)",
+        "",
+    ]
+    if linkedin_share_url:
+        lines.append(f"[Open LinkedIn share dialog]({linkedin_share_url})")
+        lines.append("")
+        lines.append("_LinkedIn’s official share-offsite URL only pre-fills the URL; copy the draft text below into the post._")
+    else:
+        lines.append("_No source URL available for LinkedIn share link._")
+    lines.extend([
+        "",
+        blockquote(linkedin_text),
+        "",
+        "After posting, close this issue.",
+    ])
+    return "\n".join(lines) + "\n"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("queue_file", help="Path to _x_queue/YYYY-MM-DD.txt")
+    parser.add_argument("--linkedin", help="Path to _linkedin_queue/YYYY-MM-DD.txt", default=None)
     args = parser.parse_args()
     path = Path(args.queue_file)
     post_text, source_url = parse_queue_file(path)
-    print(build_issue_body(path, post_text, source_url))
+    linkedin_text = load_optional_text(args.linkedin)
+    print(build_issue_body(path, post_text, source_url, linkedin_text=linkedin_text))
     return 0
 
 

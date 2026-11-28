@@ -54,8 +54,14 @@ jobs:
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             body_file=$(mktemp)
-            python automation/make_intent.py "$file" > "$body_file"
-            title="Post to X: $(basename "$file" .txt)"
+            date_str=$(basename "$file" .txt)
+            linkedin_file="_linkedin_queue/${date_str}.txt"
+            args=("$file")
+            if [ -f "$linkedin_file" ]; then
+              args+=("--linkedin" "$linkedin_file")
+            fi
+            python automation/make_intent.py "${args[@]}" > "$body_file"
+            title="Post to X/LinkedIn: ${date_str}"
             if gh issue create --repo "$REPO" --title "$title" --body-file "$body_file" --assignee "$OWNER"; then
               echo "Created issue for $file"
             else
