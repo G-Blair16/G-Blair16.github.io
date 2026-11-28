@@ -91,7 +91,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
-          git add _x_queue automation/covered _posts automation/draft_pr_body.md
+          git add _x_queue automation/covered _posts
           if git diff --cached --quiet; then
             echo "No staged draft changes."
             exit 0
