@@ -1,7 +1,7 @@
-Cybersecurity update: CVE-2026-129243: OSGeo GeoServer Incorrect Authorization Vulnerability
+Cybersecurity update: CVE-2026-136716: Drupal Core Improper Check for Unusual or Exceptional Conditions Vulnerability
 
-OSGeo — GeoServer — GeoServer contains an incorrect authorization vulnerability that allows an unauthenticated remote attacker to bypass service-level role checks and invoke operations protected sole…
+Drupal — Core — Drupal Core contains an improper check for unusual or exceptional conditions vulnerability that allows an unauthenticated remote attacker to take over a site via the exposed Drupal in…
 
 Defender note: verify the details against the original source and prioritize action based on exposure in your environment.
 
-Source: https://nvd.nist.gov/vuln/detail/CVE-2026-129243
+Source: https://nvd.nist.gov/vuln/detail/CVE-2026-136716
