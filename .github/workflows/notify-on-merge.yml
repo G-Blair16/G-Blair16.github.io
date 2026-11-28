@@ -35,7 +35,7 @@ jobs:
           if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
             files=$(git ls-files '_x_queue/*.txt')
           else
-            files=$(git diff --name-only --diff-filter=A "$BEFORE" "$SHA" -- '_x_queue/*.txt' || true)
+            files=$(git diff --name-only --diff-filter=AM "$BEFORE" "$SHA" -- '_x_queue/*.txt' || true)
           fi
           {
             echo "files<<EOF"
