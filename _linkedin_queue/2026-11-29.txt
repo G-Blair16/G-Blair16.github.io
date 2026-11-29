@@ -1,0 +1,7 @@
+Cybersecurity update: College Board confirms data breach after unauthorized password changes
+
+College Board has confirmed it suffered a data breach after students reported unexpected password changes on Thanksgiving, and the organization said threat actors gained access to its account registr…
+
+Defender note: verify the details against the original source and prioritize action based on exposure in your environment.
+
+Source: https://www.bleepingcomputer.com/news/security/college-board-confirms-data-breach-after-unauthorized-password-changes/
