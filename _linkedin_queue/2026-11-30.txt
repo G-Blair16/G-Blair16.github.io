@@ -1,0 +1,7 @@
+Cybersecurity update: Hackers exploit critical WordPress WP Rocket flaw to breach sites
+
+Hackers are actively exploiting a critical flaw, tracked as CVE-2026-125812, in the WP Rocket caching plugin that allows executing arbitrary PHP code on WordPress sites. [...]
+
+Defender note: verify the details against the original source and prioritize action based on exposure in your environment.
+
+Source: https://www.bleepingcomputer.com/news/security/hackers-exploit-critical-wordpress-wp-rocket-flaw-to-breach-sites/
