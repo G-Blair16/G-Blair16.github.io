@@ -24,3 +24,15 @@ jobs:
           pip install -r automation/requirements.txt
       - name: Run tests
         run: python -m pytest -q --ignore=_site --ignore=.venv --ignore=.jekyll-cache
+
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+      - name: Build site (validate front matter + layouts)
+        run: bundle exec jekyll build --strict_front_matter
