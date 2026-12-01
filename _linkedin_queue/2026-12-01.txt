@@ -1,9 +1,9 @@
-Cybersecurity update: Japan's largest power company JERA hacked, operations unaffected
+Cybersecurity update: CISA orders federal agencies to patch HFS servers by Thursday
 
-JERA, Japan's largest power generation company, disclosed a data breach over the weekend after attackers breached its systems and stole data.
+The US Cybersecurity and Infrastructure Security Agency (CISA) ordered government agencies on Monday to patch a critical Rejetto HFS (HTTP File Server) flaw that hackers are exploiting in the wild.
 
 Context: source BleepingComputer; published 2026-12-01.
 
 Source-attributed summary; not independently verified. Verify before acting.
 
-Source: https://www.bleepingcomputer.com/news/security/japans-largest-power-company-jera-confirms-breach-operations-unaffected/
+Source: https://www.bleepingcomputer.com/news/security/cisa-orders-feds-to-patch-critical-hfs-flaw-exploited-in-attacks-by-thursday/
