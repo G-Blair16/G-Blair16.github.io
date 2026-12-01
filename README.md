@@ -12,7 +12,7 @@ Personal resume and blog website for Geofrey Blair Mujjabi, hosted with GitHub P
 - `assets/js/theme.js` — theme toggle behavior
 - `automation/` — daily cybersecurity draft pipeline scripts/tests/docs
 - `.github/workflows/` — draft, notify, and CI workflows
-- `pop.png`, `pop.webp` — professional non-personal image assets (no personal photo)
+- `image.png`, `image.webp` — professional non-personal image assets (no personal photo)
 
 ## Writing a blog post
 
