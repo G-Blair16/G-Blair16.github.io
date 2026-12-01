@@ -11,15 +11,23 @@ This folder contains the automation for the daily cybersecurity draft pipeline.
   - `_linkedin_queue/YYYY-MM-DD.txt` — LinkedIn draft text
   - `_posts/YYYY-MM-DD-*.md` — Jekyll blog draft on blog days / forced runs
   - `automation/covered/YYYY-MM-DD.txt` — covered source URLs (one file per day)
+  - `automation/covered_titles.txt` — title fingerprints of drafted stories (cross-day, cross-source dedupe)
+  - `automation/covered_cves.txt` — CVE ids already drafted (so a CVE isn't re-drafted from a different source)
   - `automation/draft_pr_body.md` — PR body used by the workflow
   - `automation/draft_summary.md` — run summary for GitHub Actions job summary
 - `make_intent.py` converts queue files into a GitHub issue body with an X intent link and a LinkedIn share link. LinkedIn’s official `share-offsite` URL only pre-fills the URL, so the issue includes copyable LinkedIn text.
 
 ## Current LLM status
 
-The original brief requested GitHub Models (`models.github.ai/inference/chat/completions`). As of 2026-07-30, GitHub Docs reports GitHub Models is retired. This implementation therefore defaults to **fallback-only** mode (`USE_LLM=false`): it produces deterministic, source-attributed drafts with no paid APIs, no API keys, and no secrets.
+The original brief requested GitHub Models (`models.github.ai/inference/chat/completions`). As of 2026-07-30, GitHub Docs reports GitHub Models is retired. This implementation therefore runs **no LLM**: it produces deterministic, source-attributed drafts with no paid APIs, no API keys, and no secrets. (There is no `USE_LLM` flag; it was a dead placeholder and has been removed.)
 
-If a compatible free/no-secret provider becomes available in the future, wire it behind `USE_LLM=true` and keep the fallback path intact.
+If a compatible free/no-secret provider becomes available in the future, add it behind an explicit opt-in flag and keep the deterministic fallback path intact.
+
+## Failure behavior
+
+- Individual feeds failing, or an article that can't be fetched, are logged and skipped; they never fail the whole run.
+- But a **fatal error**, or a **no-draft-produced** outcome (`no-candidates` / `validation-failed`), makes `draft.py` exit **non-zero**, emits a `::warning::`/`::error::` GitHub annotation, and appends a note to `$GITHUB_STEP_SUMMARY`. A green scheduled run therefore means a draft was actually produced — silence is no longer mistaken for success.
+- Per-request resilience: `http_get` retries transient network errors and HTTP 5xx with exponential backoff (`REQUEST_RETRIES`, `REQUEST_BACKOFF`); it does not retry client (4xx) errors. Article fetching is sequential and capped at `MAX_ARTICLE_FETCHES`, stopping at the first candidate that validates.
 
 ## Setup
 
@@ -60,14 +68,14 @@ Current RSS feeds:
 
 CISA KEV recent additions (last 3 days) are linked to NVD pages.
 
-## Change models / LLM behavior
+## Configuration
 
-Default is fallback-only. Environment variables:
+Environment variables:
 
-- `USE_LLM=false` — default; no LLM calls.
-- `BLOG_WEEKDAYS=4` — blog day(s).
+- `BLOG_WEEKDAYS=4` — blog day(s) (comma-separated Python weekdays, Mon=0).
+- `REQUEST_TIMEOUT`, `REQUEST_RETRIES`, `REQUEST_BACKOFF`, `MAX_ARTICLE_FETCHES`, `MAX_CANDIDATES` — network/selection caps (in `draft.py`).
 
-If you later add a compatible provider, document endpoint/model IDs and keep secrets out of the repo. Do not add paid APIs or API keys unless you explicitly change the project constraints.
+No paid APIs, no API keys, no secrets. If you later add a compatible provider, document endpoint/model IDs and keep secrets out of the repo.
 
 ## Local testing
 
@@ -89,4 +97,4 @@ Manual smoke test (writes draft files into the repo):
 - No paid APIs, no API keys, no secrets.
 - Never commit or print tokens.
 - Drafts are source-attributed and require human review before merge/publish.
-- The blog post footer states: “Compiled from source material; reviewed and edited by the author.”
+- The blog post footer states: “Compiled from source material; verify against the original sources before publishing.” The "reviewed and edited by the author" claim is only added by a human after review, never asserted on an unreviewed draft.

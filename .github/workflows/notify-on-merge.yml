@@ -32,8 +32,14 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            files=$(git ls-files '_x_queue/*.txt')
+          zero="0000000000000000000000000000000000000000"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "$zero" ]; then
+            # New branch / force push / shallow checkout: diff against the commit itself.
+            if git rev-parse --verify "$SHA^" >/dev/null 2>&1; then
+              files=$(git diff --name-only --diff-filter=AM "$SHA^" "$SHA" -- '_x_queue/*.txt' || true)
+            else
+              files=$(git ls-files '_x_queue/*.txt')
+            fi
           else
             files=$(git diff --name-only --diff-filter=AM "$BEFORE" "$SHA" -- '_x_queue/*.txt' || true)
           fi
@@ -62,6 +68,13 @@ jobs:
             fi
             python automation/make_intent.py "${args[@]}" > "$body_file"
             title="Post to X/LinkedIn: ${date_str}"
+            # Dedupe: don't open a second issue for the same day if this runs again.
+            existing=$(gh issue list --repo "$REPO" --state all --search "$title in:title" --json number --jq '.[0].number // empty' 2>/dev/null || true)
+            if [ -n "$existing" ]; then
+              echo "Issue already exists for $file (#$existing); skipping."
+              rm -f "$body_file"
+              continue
+            fi
             if gh issue create --repo "$REPO" --title "$title" --body-file "$body_file" --assignee "$OWNER"; then
               echo "Created issue for $file"
             else

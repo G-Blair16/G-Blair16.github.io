@@ -24,7 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       BLOG_WEEKDAYS: "4" # Friday=4 (Mon=0). Comma-separated values supported.
-      USE_LLM: "false"   # Fallback-only default; GitHub Models retired 2026-07-30.
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,14 +48,17 @@ jobs:
         run: |
           gh label create auto-draft --color 0E8A16 --description "Automated cybersecurity draft" || true
 
-      - name: Close open auto-draft PRs
+      - name: Clean up branches for merged auto-draft PRs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          prs=$(gh pr list --state open --label auto-draft --json number --jq '.[].number')
-          for pr in $prs; do
-            gh pr close "$pr" --comment "Closed automatically because a newer draft run is starting."
+          # Per-date draft branches don't collide, so we no longer close open PRs
+          # (that silently discards reviewer edits). We only delete remote branches
+          # whose auto-draft PR has already been merged.
+          branches=$(gh pr list --state merged --label auto-draft --json headRefName --jq '.[].headRefName' || true)
+          for branch in $branches; do
+            git push origin --delete "$branch" 2>/dev/null || true
           done
 
       - name: Run draft script
