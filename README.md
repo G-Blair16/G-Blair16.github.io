@@ -34,14 +34,17 @@ date: 2026-11-28 10:00:00 +0300
 Write your post content here in Markdown.
 ```
 
-Commit and push — GitHub Pages builds the site automatically.
+Commit on a branch and open a pull request — CI runs tests and a `jekyll build --strict_front_matter` check, and `main` is branch-protected. GitHub Pages builds the site automatically on merge.
 
 ## Local preview
 
-For a quick static check of files, you can run a simple server, but Jekyll features (layouts, posts, feed) require Jekyll:
+A pinned `Gemfile`/`Gemfile.lock` is included. For a quick static check of files, you can run a simple server, but Jekyll features (layouts, posts, feed) require Jekyll:
 
 ```bash
+bundle install
 bundle exec jekyll serve
+# or validate exactly like CI:
+bundle exec jekyll build --strict_front_matter
 ```
 
 If you don’t have a local Jekyll setup, pushing to GitHub Pages is the simplest way to publish.

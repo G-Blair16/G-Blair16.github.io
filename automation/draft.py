@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Draft a daily cybersecurity post (and optional weekly blog post).
+"""Draft a daily cybersecurity post (and optional blog post).
 
-Fallback-only by default: GitHub Models was retired on 2026-07-30, so this
-script does not call a paid/retired LLM by default. It produces a plain,
-source-attributed headline draft and never fails the whole run because of a
-single feed/model issue.
+No LLM: GitHub Models was retired on 2026-07-30, so this script produces
+deterministic, source-attributed drafts with no paid APIs, no API keys, no
+secrets. Individual feed failures never fail the whole run, but fatal errors
+and "no draft produced" outcomes exit non-zero so CI surfaces them.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -32,10 +33,19 @@ COVERED_DIR = ROOT / "automation" / "covered"
 
 USER_AGENT = "G-Blair16-cyber-draft-bot/1.0 (+https://g-blair16.github.io/)"
 REQUEST_TIMEOUT = 20
+REQUEST_RETRIES = 2          # extra attempts for transient network / 5xx errors
+REQUEST_BACKOFF = 0.5        # seconds; doubles each retry
 MAX_CANDIDATES = 30
+MAX_ARTICLE_FETCHES = 5      # cap article fetches per run (sequential, stops at first valid)
 SUMMARY_CHARS = 200
 ARTICLE_CHARS = 9000
-X_MAX_CHARS = 256
+
+# X.com post length (https://help.x.com): 280 chars; every URL counts as X_URL_CHARS (t.co).
+X_TWEET_MAX_CHARS = 280
+X_URL_CHARS = 23
+X_URL_APPEND_BUDGET = X_URL_CHARS + 2   # "\n\n" + appended source URL
+X_BASE_MAX_CHARS = X_TWEET_MAX_CHARS - X_URL_APPEND_BUDGET
+TWEET_URL_RE = re.compile(r"https?://\S+|\bwww\.\S+", re.IGNORECASE)
 
 RSS_FEEDS = [
     ("The Hacker News", "https://feeds.feedburner.com/TheHackersNews"),
@@ -89,9 +99,23 @@ def http_get(url: str, **kwargs) -> requests.Response:
     headers = kwargs.pop("headers", {})
     merged = {"User-Agent": USER_AGENT, "Accept": "*/*"}
     merged.update(headers)
-    resp = requests.get(url, headers=merged, timeout=REQUEST_TIMEOUT, **kwargs)
-    resp.raise_for_status()
-    return resp
+    attempt = 0
+    while True:
+        try:
+            resp = requests.get(url, headers=merged, timeout=REQUEST_TIMEOUT, **kwargs)
+            # Retry transient server errors, but not client errors.
+            if resp.status_code >= 500 and attempt < REQUEST_RETRIES:
+                attempt += 1
+                time.sleep(REQUEST_BACKOFF * (2 ** (attempt - 1)))
+                continue
+            resp.raise_for_status()
+            return resp
+        except requests.RequestException:
+            if attempt < REQUEST_RETRIES:
+                attempt += 1
+                time.sleep(REQUEST_BACKOFF * (2 ** (attempt - 1)))
+                continue
+            raise
 
 
 def parse_datetime(entry: dict) -> dt.datetime | None:
@@ -115,7 +139,9 @@ def parse_datetime(entry: dict) -> dt.datetime | None:
 
 
 def clean_text(text: str, limit: int | None = None) -> str:
-    text = re.sub(r"\s+", " ", text or "").strip()
+    # Strip common feed truncation markers like "[...]" that leak in from RSS summaries.
+    text = re.sub(r"\s*\[\.\.\.\]", "", text or "")
+    text = re.sub(r"\s+", " ", text).strip()
     if limit is not None and len(text) > limit:
         return text[: limit - 1].rstrip() + "…"
     return text
@@ -160,6 +186,45 @@ def load_covered_urls() -> set[str]:
         except Exception as e:
             log(f"Warning: could not read covered file {path}: {e}")
     return covered
+
+
+def _read_lines(path: Path) -> list[str]:
+    try:
+        return [l.strip() for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    except Exception:
+        return []
+
+
+def covered_titles_file() -> Path:
+    return COVERED_DIR.parent / "covered_titles.txt"
+
+
+def covered_cves_file() -> Path:
+    return COVERED_DIR.parent / "covered_cves.txt"
+
+
+def load_covered_titles() -> set[str]:
+    """Title fingerprints of previously drafted stories (cross-day, cross-source dedupe)."""
+    return set(_read_lines(covered_titles_file()))
+
+
+def load_covered_cves() -> set[str]:
+    """CVE ids already drafted."""
+    return {c.upper() for c in _read_lines(covered_cves_file())}
+
+
+def _append_unique(path: Path, values: Iterable[str]) -> None:
+    existing = _read_lines(path)
+    seen = set(existing)
+    out = list(existing)
+    for v in values:
+        v = v.strip()
+        if v and v not in seen:
+            out.append(v)
+            seen.add(v)
+    if out:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 def record_covered(date_str: str, urls: Iterable[str]) -> Path:
@@ -272,10 +337,17 @@ def title_fingerprint(title: str) -> str:
     return " ".join(toks[:12])
 
 
-def dedupe_candidates(candidates: list[Candidate], covered: set[str]) -> list[Candidate]:
+def dedupe_candidates(
+    candidates: list[Candidate],
+    covered: set[str],
+    covered_titles: set[str] | None = None,
+    covered_cves: set[str] | None = None,
+) -> list[Candidate]:
     covered_norm = {normalize_url(u) for u in covered if u}
+    covered_titles = covered_titles or set()
+    covered_cves = {c.upper() for c in (covered_cves or set())}
     seen: set[str] = set()
-    seen_titles: set[str] = set()
+    seen_titles: set[str] = set(covered_titles)
     out: list[Candidate] = []
     for c in candidates:
         key = normalize_url(c.url)
@@ -285,6 +357,12 @@ def dedupe_candidates(candidates: list[Candidate], covered: set[str]) -> list[Ca
             continue
         if tfp and tfp in seen_titles:
             continue
+        # Skip CVEs we've already drafted, even from a different source URL.
+        cves = extract_cves(c.title, c.summary)
+        if covered_cves and any(cve.upper() in covered_cves for cve in cves):
+            continue
+        if c.cve_id and c.cve_id.upper() in covered_cves:
+            continue
         seen.add(key)
         if tfp:
             seen_titles.add(tfp)
@@ -292,9 +370,14 @@ def dedupe_candidates(candidates: list[Candidate], covered: set[str]) -> list[Ca
     return out
 
 
-def select_candidates(reference: dt.datetime, covered: set[str]) -> list[Candidate]:
+def select_candidates(
+    reference: dt.datetime,
+    covered: set[str],
+    covered_titles: set[str] | None = None,
+    covered_cves: set[str] | None = None,
+) -> list[Candidate]:
     candidates = fetch_rss_candidates(reference) + fetch_kev_candidates(reference)
-    candidates = dedupe_candidates(candidates, covered)
+    candidates = dedupe_candidates(candidates, covered, covered_titles, covered_cves)
     candidates.sort(key=lambda c: (score_candidate(c), c.published or dt.datetime.min.replace(tzinfo=dt.timezone.utc)), reverse=True)
     return candidates[:MAX_CANDIDATES]
 
@@ -312,11 +395,19 @@ def fetch_article_text(url: str) -> str:
 def build_x_post(candidate: Candidate) -> str:
     # Fallback-only: plain, factual headline post. Source URL appended later by queue format/intent builder.
     prefix = "Cybersecurity update:"
-    title = clean_text(candidate.title, 170)
+    # Leave room inside X_TWEET_MAX_CHARS for the "\n\n" + source URL appended at publish time.
+    title = clean_text(candidate.title, X_BASE_MAX_CHARS - len(prefix) - 1)
     base = f"{prefix} {title}"
-    if len(base) > X_MAX_CHARS:
-        base = clean_text(base, X_MAX_CHARS)
-    return base
+    return clean_text(base, X_BASE_MAX_CHARS)
+
+
+def tweet_length(text: str) -> int:
+    """Approximate X.com weighted length: every URL counts as X_URL_CHARS (t.co shortening).
+
+    Not a perfect reimplementation of X's parser (e.g. emoji weighting); good enough to
+    catch drafts that would be truncated.
+    """
+    return len(TWEET_URL_RE.sub("x" * X_URL_CHARS, text or ""))
 
 
 def build_linkedin_post(candidate: Candidate) -> str:
@@ -352,11 +443,108 @@ def validate_draft(candidate: Candidate, x_post: str, linkedin_post: str) -> lis
         issues.append("missing title")
     if not candidate.url.strip().startswith(("http://", "https://")):
         issues.append("invalid source url")
-    if len(x_post.strip()) > X_MAX_CHARS:
+    # Validate the *final* tweet that will be published (post text + appended source URL),
+    # not just the base text. X counts any URL as X_URL_CHARS.
+    tweet_text = x_post.strip()
+    if candidate.url.strip():
+        tweet_text = f"{tweet_text}\n\n{candidate.url.strip()}"
+    if tweet_length(tweet_text) > X_TWEET_MAX_CHARS:
         issues.append("x post too long")
     if not linkedin_post.strip():
         issues.append("missing linkedin post")
     return issues
+
+
+def story_kind(candidate: Candidate, lowered: str, cves: list[str]) -> str:
+    """Best-effort story classification to tailor impact + defender advice."""
+    if candidate.kind == "kev":
+        return "kev"
+    if "ransomware" in lowered:
+        return "ransomware"
+    if "breach" in lowered or "data leak" in lowered or "data exposure" in lowered:
+        return "breach"
+    if "phishing" in lowered or "spear-phishing" in lowered:
+        return "phishing"
+    if "malware" in lowered or "backdoor" in lowered or "trojan" in lowered:
+        return "malware"
+    if cves or "vulnerability" in lowered or "cve-" in lowered:
+        return "vulnerability"
+    return "general"
+
+
+def impact_for(kind: str) -> str:
+    """Conditional impact framing tailored to story kind (never asserts unknown facts)."""
+    base = "Organizations should assess risk in their own environment rather than assuming impact from headlines alone."
+    if kind in ("kev", "vulnerability"):
+        return ("Affected software versions could allow exploitation; real-world impact depends on whether the "
+                "vulnerable component is exposed, configuration, and how quickly defenders patch or mitigate. " + base)
+    if kind == "ransomware":
+        return ("Systems may be encrypted or disrupted and data may be exfiltrated; impact depends on backup "
+                "integrity, network segmentation, and response time. " + base)
+    if kind == "breach":
+        return ("Personal or sensitive data may have been exposed; impact depends on what was taken and who was "
+                "affected, with possible identity-fraud, privacy, and regulatory consequences. " + base)
+    if kind == "phishing":
+        return ("Credentials or malware may result if recipients interact; impact depends on targeting and "
+                "whether users click or enter information. " + base)
+    if kind == "malware":
+        return ("Systems may be infected or data may be exposed; impact depends on what the malware does, "
+                "spread, and containment speed. " + base)
+    return ("Potential impact depends on affected products, configuration, exposure, and how quickly defenders "
+            "validate and remediate. " + base)
+
+
+def defenders_for(kind: str) -> list[str]:
+    """Defender checklist tailored to story kind (not one-size-fits-all)."""
+    communicate = "Communicate verified findings to stakeholders before taking disruptive action."
+    if kind in ("kev", "vulnerability"):
+        return [
+            *(["Treat this as a CISA KEV item: prioritize remediation for exposed or business-critical assets."] if kind == "kev" else []),
+            "Identify affected assets, versions, and internet exposure in your environment.",
+            "Apply vendor patches or mitigations as soon as they are available and validated.",
+            "Restrict exposure (network segmentation, disable unused services) until patched.",
+            "Review logs, EDR, and network telemetry for attempted exploitation.",
+            communicate,
+        ]
+    if kind == "ransomware":
+        return [
+            "Isolate affected systems to stop spread; preserve evidence before remediation.",
+            "Verify backup integrity and restore from known-good backups.",
+            "Review logs and EDR for lateral movement and exfiltration.",
+            "Reset credentials and enforce MFA/least privilege for affected accounts.",
+            communicate,
+        ]
+    if kind == "breach":
+        return [
+            "Determine what data and which accounts or people were exposed.",
+            "Notify affected users per your obligations; advise monitoring for fraud.",
+            "Rotate any exposed credentials; enforce MFA and least privilege.",
+            "Review access logs for signs of unauthorized use.",
+            "Check legal/regulatory notification requirements.",
+        ]
+    if kind == "phishing":
+        return [
+            "Block malicious sender domains, URLs, and attachments at the mail gateway.",
+            "Reset credentials for anyone who clicked or entered information.",
+            "Report the message to your mail security provider.",
+            "Warn users and reinforce MFA; review for follow-on malware.",
+            communicate,
+        ]
+    if kind == "malware":
+        return [
+            "Isolate infected systems to stop spread.",
+            "Scan and remediate; reimage if integrity cannot be verified.",
+            "Reset credentials used on infected systems.",
+            "Review telemetry for persistence and C2.",
+            communicate,
+        ]
+    return [
+        "Identify affected assets, versions, and exposure in your environment.",
+        "Apply vendor patches or mitigations as soon as they are available and validated.",
+        "Review logs, EDR, email, and network telemetry for related suspicious activity.",
+        "Enforce least privilege where possible.",
+        communicate,
+    ]
 
 
 def build_blog_markdown(candidate: Candidate, article_text: str, date_str: str) -> str:
@@ -366,42 +554,41 @@ def build_blog_markdown(candidate: Candidate, article_text: str, date_str: str) 
     cves = extract_cves(candidate.title, candidate.summary, article_text)
     lowered = f"{candidate.title} {candidate.summary} {article_text}".lower()
 
+    # Tag on title + summary only; scanning the full article tags posts on incidental
+    # words (e.g. "watch for phishing" advice inside a breach story -> phishing tag).
+    tag_text = f"{candidate.title} {candidate.summary}".lower()
     tags = ["cybersecurity"]
-    if cves or "vulnerability" in lowered or candidate.kind == "kev":
+    if cves or "vulnerability" in tag_text or candidate.kind == "kev":
         tags.append("vulnerability")
-    if "ransomware" in lowered:
+    if "ransomware" in tag_text:
         tags.append("ransomware")
-    if "breach" in lowered or "data leak" in lowered:
+    if "breach" in tag_text or "data leak" in tag_text:
         tags.append("breach")
-    if "phishing" in lowered:
+    if "phishing" in tag_text:
         tags.append("phishing")
-    if "malware" in lowered:
+    if "malware" in tag_text:
         tags.append("malware")
     tags = list(dict.fromkeys(tags))
 
-    technical = article_note if article_note else "Technical details were limited in the extracted source text."
-    unknowns = [
-        "Full affected version ranges and patch status should be confirmed from the original source/vendor advisory.",
-        "Any attribution, victim scope, or exploitation scale not explicitly stated in the source is unknown.",
-    ]
-    if cves:
-        unknowns.insert(0, f"Confirm CVE details and remediation status for: {', '.join(cves)}.")
+    kind = story_kind(candidate, lowered, cves)
+    defenders = defenders_for(kind)
+    impact = impact_for(kind)
 
-    defenders = [
-        "Identify affected assets, versions, and internet exposure in your environment.",
-        "Apply vendor patches or mitigations as soon as they are available and validated.",
-        "Review logs, EDR, email, and network telemetry for related suspicious activity.",
-        "Increase monitoring around affected systems and enforce least privilege where possible.",
-        "Communicate verified findings to stakeholders before taking disruptive action.",
-    ]
-    if candidate.kind == "kev":
-        defenders.insert(0, "Treat this as a CISA KEV item: prioritize remediation for exposed or business-critical assets.")
+    technical = article_note if article_note else "Technical details were limited in the extracted source text."
+    unknowns = []
+    if cves:
+        unknowns.append(f"Confirm CVE details and remediation status for: {', '.join(cves)}.")
+    if kind in ("kev", "vulnerability"):
+        unknowns.append("Full affected version ranges and patch status should be confirmed from the original source/vendor advisory.")
+    if kind in ("breach", "ransomware"):
+        unknowns.append("Exactly which data was exposed, and who was affected, should be confirmed from the original source.")
+    unknowns.append("Any attribution, victim scope, or exploitation scale not explicitly stated in the source is unknown.")
 
     fm_tags = ", ".join(f'"{t}"' for t in tags)
     cve_line = f"**CVEs mentioned:** {', '.join(cves)}" if cves else "**CVEs mentioned:** None explicitly identified in extracted source text."
     body = f"""---
 title: "{title.replace('"', "'")}"
-date: {date_str}
+date: {date_str} 00:00:00 +0000
 tags: [{fm_tags}]
 source: "{candidate.url}"
 description: "{summary.replace('"', "'")}"
@@ -411,13 +598,9 @@ description: "{summary.replace('"', "'")}"
 
 {summary}
 
-{cve_line}
-
-## What happened
-
-{summary}
-
 Source: [{candidate.source}]({candidate.url})
+
+{cve_line}
 
 ## Technical details
 
@@ -425,7 +608,7 @@ Source: [{candidate.source}]({candidate.url})
 
 ## Impact
 
-Potential impact depends on affected products, configuration, exposure, and how quickly defenders validate and remediate. Organizations should assess risk in their own environment rather than assuming impact from headlines alone.
+{impact}
 
 ## What defenders should do
 
@@ -435,15 +618,11 @@ Potential impact depends on affected products, configuration, exposure, and how 
 
 {chr(10).join(f'- {u}' for u in unknowns)}
 
-## Takeaway
-
-Defenders should treat this as a source-backed alert and verify the details against the original reporting. Prioritize confirmation and remediation based on exposure and business risk in your own environment.
-
 ## Sources
 
 - [{candidate.source}]({candidate.url})
 
-Compiled from source material; reviewed and edited by the author.
+Compiled from source material; verify against the original sources before publishing.
 """
     return body
 
@@ -551,7 +730,9 @@ def draft(reference: dt.datetime | None = None, force_blog: bool = False) -> dic
     date_str = reference.date().isoformat()
     blog_weekdays = os.getenv("BLOG_WEEKDAYS", "4")
     covered = load_covered_urls()
-    candidates = select_candidates(reference, covered)
+    covered_titles = load_covered_titles()
+    covered_cves = load_covered_cves()
+    candidates = select_candidates(reference, covered, covered_titles, covered_cves)
     if not candidates:
         log("No new candidates found.")
         return {"drafted": False, "reason": "no-candidates"}
@@ -560,7 +741,7 @@ def draft(reference: dt.datetime | None = None, force_blog: bool = False) -> dic
     article_text = ""
     x_post = ""
     linkedin_post = ""
-    for cand in candidates[:10]:
+    for cand in candidates[:MAX_ARTICLE_FETCHES]:
         at = fetch_article_text(cand.url)
         xp = build_x_post(cand)
         lp = build_linkedin_post(cand)
@@ -578,14 +759,13 @@ def draft(reference: dt.datetime | None = None, force_blog: bool = False) -> dic
 
     blog_path = None
     blog_day = is_blog_day(reference, blog_weekdays, force_blog)
-    use_llm = os.getenv("USE_LLM", "false").lower() == "true"
     if blog_day:
-        if use_llm:
-            # Placeholder for a future compatible LLM provider; intentionally disabled by default.
-            log("USE_LLM=true requested, but no supported free/no-secret provider is configured; generating deterministic source-based draft.")
         blog_path = write_blog_post(date_str, selected, article_text)
 
     covered_path = record_covered(date_str, [selected.url])
+    # Cross-day dedupe: remember title fingerprint + CVEs of what we drafted.
+    _append_unique(covered_titles_file(), [title_fingerprint(selected.title)])
+    _append_unique(covered_cves_file(), extract_cves(selected.title, selected.summary, article_text))
     pr_body_path = write_pr_body(date_str, selected, x_post, linkedin_post, blog_path, candidates)
     write_run_summary(date_str, selected, x_post, blog_path, candidates)
     return {
@@ -608,6 +788,23 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
+def emit_annotation(level: str, message: str) -> None:
+    """GitHub Actions workflow annotation; harmless noise elsewhere."""
+    print(f"::{level}::{message}")
+
+
+def append_step_summary(markdown: str) -> None:
+    """Append to GitHub Actions job summary when running in CI."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(markdown.rstrip() + "\n")
+    except Exception as e:
+        log(f"Warning: could not write GITHUB_STEP_SUMMARY: {e}")
+
+
 def main() -> int:
     args = parse_args()
     reference = now_utc()
@@ -615,19 +812,30 @@ def main() -> int:
         reference = dt.datetime.strptime(args.date, "%Y-%m-%d").replace(tzinfo=dt.timezone.utc)
     try:
         result = draft(reference=reference, force_blog=args.force_blog)
-        if result.get("drafted"):
-            selected = result["selected"]
-            print(f"Drafted: {selected.title}")
-            print(f"Queue: {result['queue_path']}")
-            if result.get("blog_path"):
-                print(f"Blog: {result['blog_path']}")
-            print(f"Covered: {result['covered_path']}")
-        else:
-            print("No draft produced.")
-        return 0
     except Exception as e:
+        # Keep per-feed resilience inside draft(); but a *fatal* error must be loud,
+        # not a silent green run.
         log(f"Fatal error in draft run: {e}")
-        return 0  # never fail the run
+        emit_annotation("error", f"Fatal error in draft run: {e}")
+        append_step_summary(f"## Draft run failed\n\nFatal error: `{e}`\n")
+        return 1
+
+    if result.get("drafted"):
+        selected = result["selected"]
+        print(f"Drafted: {selected.title}")
+        print(f"Queue: {result['queue_path']}")
+        if result.get("blog_path"):
+            print(f"Blog: {result['blog_path']}")
+        print(f"Covered: {result['covered_path']}")
+        return 0
+
+    # No draft produced: surface it instead of silently succeeding with no output.
+    reason = result.get("reason", "no-candidates")
+    msg = f"No draft produced (reason: {reason})."
+    print(msg)
+    emit_annotation("warning", msg)
+    append_step_summary(f"## No draft produced\n\n{msg}\n")
+    return 1
 
 
 if __name__ == "__main__":

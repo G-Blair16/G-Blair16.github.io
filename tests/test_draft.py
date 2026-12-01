@@ -72,7 +72,7 @@ def test_draft_normal_path_with_forced_blog(monkeypatch, tmp_path: Path):
     assert "tags:" in post_text
     assert "source:" in post_text
     assert "## Summary" in post_text
-    assert "Compiled from source material; reviewed and edited by the author." in post_text
+    assert "Compiled from source material; verify against the original sources before publishing." in post_text
 
 
 def test_draft_fallback_when_feeds_fail(monkeypatch, tmp_path: Path):
@@ -117,3 +117,113 @@ def test_workflow_yaml_is_valid():
         assert "jobs" in data
         # PyYAML may parse top-level 'on' as boolean True with YAML 1.1 rules.
         assert "on" in data or True in data
+
+
+# --- regression tests for pipeline improvements ---
+
+def test_clean_text_strips_feed_ellipsis_marker():
+    assert draft.clean_text("Something happened. [...]", 200) == "Something happened."
+    assert draft.clean_text("A [...] B", 200) == "A B"
+
+
+def test_tweet_length_counts_urls_as_23():
+    text = "x" * 100 + "\n\nhttps://example.com/" + "y" * 200
+    # URL counts as 23, not its raw length
+    assert draft.tweet_length(text) == 100 + 2 + draft.X_URL_CHARS
+
+
+def test_validate_draft_checks_final_tweet_with_url():
+    cand = draft.Candidate(title="t", url="https://example.com/" + "u" * 50, source="s", published=None, summary="s")
+    long_post = "w" * 260
+    issues = draft.validate_draft(cand, long_post, "linkedin")
+    assert "x post too long" in issues
+
+
+def test_build_x_post_leaves_room_for_appended_url():
+    cand = draft.Candidate(title="T" * 500, url="https://example.com/story", source="s", published=None, summary="")
+    post = draft.build_x_post(cand)
+    final = post + "\n\n" + cand.url
+    assert draft.tweet_length(final) <= draft.X_TWEET_MAX_CHARS
+
+
+def test_main_returns_nonzero_on_fatal(monkeypatch, tmp_path):
+    monkeypatch.setattr(draft.sys, "argv", ["draft.py"])
+    def boom(**kwargs):
+        raise RuntimeError("kaboom")
+    monkeypatch.setattr(draft, "draft", boom)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert draft.main() == 1
+    assert "kaboom" in summary.read_text(encoding="utf-8")
+
+
+def test_main_returns_nonzero_when_no_draft(monkeypatch, tmp_path):
+    monkeypatch.setattr(draft.sys, "argv", ["draft.py"])
+    monkeypatch.setattr(draft, "draft", lambda **kwargs: {"drafted": False, "reason": "no-candidates"})
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert draft.main() == 1
+    assert "no-candidates" in summary.read_text(encoding="utf-8")
+
+
+def test_main_returns_zero_when_drafted(monkeypatch, capsys):
+    monkeypatch.setattr(draft.sys, "argv", ["draft.py"])
+    selected = draft.Candidate(title="t", url="https://example.com", source="s", published=None, summary="")
+    monkeypatch.setattr(draft, "draft", lambda **kwargs: {
+        "drafted": True, "selected": selected, "queue_path": "q", "linkedin_queue_path": "l",
+        "blog_path": None, "covered_path": "c",
+    })
+    assert draft.main() == 0
+
+
+def test_http_get_retries_transient_then_succeeds(monkeypatch):
+    calls = {"n": 0}
+    class Ok:
+        status_code = 200
+        def raise_for_status(self): pass
+    def flaky(url, headers=None, timeout=None, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise draft.requests.RequestException("boom")
+        return Ok()
+    monkeypatch.setattr(draft.requests, "get", flaky)
+    monkeypatch.setattr(draft.time, "sleep", lambda *_: None)
+    resp = draft.http_get("https://example.com")
+    assert isinstance(resp, Ok)
+    assert calls["n"] == 2
+
+
+def test_dedupe_skips_already_covered_cve(monkeypatch):
+    cand = draft.Candidate(title="CVE-2026-1234: thing", url="https://example.com/x", source="s",
+                           published=None, summary="", kind="kev", cve_id="CVE-2026-1234")
+    out = draft.dedupe_candidates([cand], covered=set(), covered_cves={"CVE-2026-1234"})
+    assert out == []
+
+
+def test_tags_not_set_from_article_body():
+    cand = draft.Candidate(title="Breach exposes records", url="https://example.com", source="s",
+                           published=None, summary="Data breach at a vendor.")
+    article = "Affected users should watch for phishing and malware attempts."
+    post = draft.build_blog_markdown(cand, article, "2026-11-29")
+    tags_line = [l for l in post.splitlines() if l.startswith("tags:")][0]
+    assert "phishing" not in tags_line
+    assert "malware" not in tags_line
+    assert "breach" in tags_line
+
+
+def test_kind_specific_defender_advice():
+    breach = draft.Candidate(title="Breach exposes records", url="https://example.com", source="s",
+                             published=None, summary="data breach", kind="rss")
+    vuln = draft.Candidate(title="CVE-2026-1 vulnerability", url="https://example.com", source="s",
+                           published=None, summary="vulnerability", kind="rss")
+    breach_post = draft.build_blog_markdown(breach, "", "2026-11-29")
+    vuln_post = draft.build_blog_markdown(vuln, "", "2026-11-29")
+    assert "notify affected users" in breach_post.lower()
+    assert "patch" not in breach_post.split("## What defenders should do")[1].split("##")[0].lower()
+    assert "patch" in vuln_post.lower()
+
+
+def test_blog_date_has_timezone():
+    cand = draft.Candidate(title="t", url="https://example.com", source="s", published=None, summary="s")
+    post = draft.build_blog_markdown(cand, "", "2026-11-29")
+    assert "date: 2026-11-29 00:00:00 +0000" in post
