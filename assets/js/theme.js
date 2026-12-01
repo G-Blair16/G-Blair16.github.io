@@ -20,8 +20,8 @@ function toggleTheme() {
 }
 
 (function () {
-  try {
-    const saved = localStorage.getItem('gbm-theme');
-    if (saved === 'dark' || saved === 'light') applyTheme(saved);
-  } catch (e) {}
+  // dark mode is the default; a saved user preference overrides it
+  let saved = null;
+  try { saved = localStorage.getItem('gbm-theme'); } catch (e) {}
+  applyTheme(saved === 'light' ? 'light' : 'dark');
 })();

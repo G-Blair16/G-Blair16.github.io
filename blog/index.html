@@ -4,36 +4,32 @@ title: Blog — Geofrey Blair Mujjabi
 description: Writing and notes by Geofrey Blair Mujjabi.
 permalink: /blog/
 ---
-<main class="content">
-  <div class="section">
-    <div class="sec-head">
-      <svg class="sec-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 0 0 0-1.42l-2.34-2.34a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z"/></svg>
-      <h1 class="sec-title">The Cyber Space</h1>
-    </div>
+<div class="container">
+  <div class="page-header">
+    <h1 class="page-header-title">The Cyber Space</h1>
   </div>
+</div>
 
-  <div class="section">
-    <div class="sec-body post-list-body">
-      {% if site.posts.size > 0 %}
-      <ul class="post-list">
-        {% for post in site.posts %}
-        <li class="post-list-item">
-          <p class="post-meta"><time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%B %-d, %Y" }}</time></p>
-          <h2 class="post-list-title"><a href="{{ post.url | relative_url }}">{{ post.title }}</a></h2>
-          {% if post.description %}<p class="post-list-desc">{{ post.description }}</p>{% endif %}
+<!-- ── full-bleed blue band (like Recent posts on home) ──────────────── -->
+<section class="blog">
+  <div class="container">
+    {% if site.posts.size > 0 %}
+    <div class="blog-card-wrapper">
+      {% for post in site.posts %}
+      <article class="blog-card">
+        <a href="{{ post.url | relative_url }}" title="{{ post.title | escape }}" class="blog-card-title">{{ post.title }}</a>
+        <div class="blog-card-type">
+          <time class="blog-card-type-item" datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%d %b %Y" }}</time>
           {% if post.tags and post.tags.size > 0 %}
-          <ul class="tag-list" aria-label="Tags">
-            {% for tag in post.tags %}
-            <li class="tag">{{ tag }}</li>
-            {% endfor %}
-          </ul>
+          <div class="blog-card-type-item">{{ post.tags | join: ", " }}</div>
           {% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="about-text">No posts yet. Check back soon.</p>
-      {% endif %}
+        </div>
+        {% if post.description %}<p class="blog-card-content">{{ post.description }}</p>{% endif %}
+      </article>
+      {% endfor %}
     </div>
+    {% else %}
+    <p class="about-text">No posts yet. Check back soon.</p>
+    {% endif %}
   </div>
-</main>
+</section>

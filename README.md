@@ -6,13 +6,12 @@ Personal resume and blog website for Geofrey Blair Mujjabi, hosted with GitHub P
 
 - `index.html` — resume home page (Jekyll page with front matter)
 - `blog/index.html` — blog listing page
-- `_posts/` — Markdown blog posts (`YYYY-MM-DD-title.md`)
+- `_posts/` — Markdown blog posts follow this format(`YYYY-MM-DD-title.md`)
 - `_layouts/` — shared Jekyll layouts
 - `assets/css/main.css` — shared styles
 - `assets/js/theme.js` — theme toggle behavior
 - `automation/` — daily cybersecurity draft pipeline scripts/tests/docs
-- `.github/workflows/` — draft, notify, and CI workflows
-- `image.png`, `image.webp` — professional non-personal image assets (no personal photo)
+- `.github/workflows/` — includes the draft, notify, and CI workflows
 
 ## Writing a blog post
 
