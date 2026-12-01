@@ -4,7 +4,6 @@ url: "https://g-blair16.github.io"
 baseurl: ""
 author:
   name: Geofrey Blair Mujjabi
-  email: mujjabigeofreyblair@gmail.com
 permalink: /blog/:year/:month/:day/:title/
 plugins:
   - jekyll-feed
