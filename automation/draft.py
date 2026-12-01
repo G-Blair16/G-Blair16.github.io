@@ -168,27 +168,66 @@ def truncate_boundary(text: str, limit: int) -> str:
     return (word or cut).strip()
 
 
+# Markdown list item: "- x", "* x", "+ x", "1. x", "1) x" (one per line).
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+\S")
+
+
 def clean_paragraphs(text: str, limit: int | None = None, max_sentences_per_para: int = 3) -> str:
     """Clean article text into readable "\n\n"-separated paragraphs for Markdown.
 
-    Preserves source paragraph breaks; reflows very long paragraphs into ~max_sentences
-    chunks; collapses inner whitespace; strips "[...]"/trailing ellipses; truncates to
-    `limit` on a paragraph/sentence boundary without adding "...".
+    Preserves source paragraph breaks; reflows very long prose paragraphs into
+    ~max_sentences chunks; collapses inner whitespace inside prose; **preserves
+    Markdown lists** (list items stay on their own lines, contiguous, and are not
+    sentence-reflowed); strips "[...]"/trailing ellipses; truncates to `limit` on
+    a paragraph/sentence boundary without adding "...".
     """
     raw = re.sub(r"\s*\[\.\.\.\]", "", text or "")
     raw = re.sub(r"(\.\.\.|…)\s*$", "", raw).strip()
-    source_paras = [re.sub(r"[ \t]+", " ", p).strip() for p in re.split(r"\n\s*\n", raw)]
-    # collapse stray single newlines inside a paragraph
-    source_paras = [re.sub(r"\n+", " ", p).strip() for p in source_paras if p.strip()]
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in raw.split("\n")]
+
+    # Group into ordered units: prose paragraphs (merged single newlines) and
+    # list blocks (contiguous list items kept on separate lines).
+    units: list[tuple[str, str]] = []          # ("prose"|"list", text)
+    prose_buf: list[str] = []
+    list_buf: list[str] = []
+
+    def flush_prose() -> None:
+        if prose_buf:
+            units.append(("prose", " ".join(prose_buf).strip()))
+            prose_buf.clear()
+
+    def flush_list() -> None:
+        if list_buf:
+            units.append(("list", "\n".join(list_buf)))
+            list_buf.clear()
+
+    for ln in lines:
+        if ln == "":
+            flush_prose()
+            flush_list()
+            continue
+        if _LIST_ITEM_RE.match(ln):
+            flush_prose()
+            list_buf.append(ln)
+            continue
+        flush_list()
+        prose_buf.append(ln)
+    flush_prose()
+    flush_list()
 
     paras: list[str] = []
-    for p in source_paras:
-        if len(p.split()) <= 2:                 # keep short lines (headings/lists) as-is
-            paras.append(p)
+    for kind, txt in units:
+        if kind == "list":
+            paras.append(txt)                  # don't touch list structure
             continue
-        sentences = [x for x in re.split(r"(?<=[.!?])\s+", p) if x.strip()]
+        if not txt:
+            continue
+        if len(txt.split()) <= 2:              # keep short lines (headings) as-is
+            paras.append(txt)
+            continue
+        sentences = [x for x in re.split(r"(?<=[.!?])\s+", txt) if x.strip()]
         if len(sentences) <= max_sentences_per_para:
-            paras.append(p)
+            paras.append(txt)
         else:
             for i in range(0, len(sentences), max_sentences_per_para):
                 paras.append(" ".join(sentences[i:i + max_sentences_per_para]).strip())
@@ -760,10 +799,16 @@ def draft(reference: dt.datetime | None = None, force_blog: bool = False) -> dic
         log("No new candidates found.")
         return {"drafted": False, "reason": "no-candidates"}
 
+    blog_day = is_blog_day(reference, blog_weekdays, force_blog)
+
     selected = None
     article_text = ""
     x_post = ""
     linkedin_post = ""
+    # First socially-valid candidate without extractable article text; used only
+    # as a last resort so we never regress social-only drafting, but on blog days
+    # we prefer a candidate whose article text can fill ## Technical details.
+    fallback = None
     for cand in candidates[:MAX_ARTICLE_FETCHES]:
         at = fetch_article_text(cand.url)
         xp = build_x_post(cand)
@@ -772,8 +817,19 @@ def draft(reference: dt.datetime | None = None, force_blog: bool = False) -> dic
         if issues:
             log(f"Skipping candidate due to validation: {cand.url} ({', '.join(issues)})")
             continue
+        if not at.strip():
+            log(f"No article text extracted for {cand.url}; {'preferring a candidate with technical detail' if blog_day else 'article not needed for social-only draft'}.")
+            if fallback is None:
+                fallback = (cand, at, xp, lp)
+            if blog_day:
+                continue        # keep looking for technical detail on blog days
+            selected, article_text, x_post, linkedin_post = cand, at, xp, lp
+            break
         selected, article_text, x_post, linkedin_post = cand, at, xp, lp
         break
+    if selected is None and fallback is not None:
+        selected, article_text, x_post, linkedin_post = fallback
+        log(f"Falling back to {selected.url} without extracted article text.")
     if selected is None:
         log("No candidates passed validation.")
         return {"drafted": False, "reason": "validation-failed"}
@@ -781,7 +837,6 @@ def draft(reference: dt.datetime | None = None, force_blog: bool = False) -> dic
     linkedin_queue_path = write_linkedin_queue(date_str, linkedin_post)
 
     blog_path = None
-    blog_day = is_blog_day(reference, blog_weekdays, force_blog)
     if blog_day:
         blog_path = write_blog_post(date_str, selected, article_text)
 
