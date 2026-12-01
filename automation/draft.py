@@ -392,13 +392,41 @@ def fetch_article_text(url: str) -> str:
         return ""
 
 
+SOURCE_ATTRIBUTED_NOTE_X = "Source-attributed; verify before acting."
+SOURCE_ATTRIBUTED_NOTE_LINKEDIN = "Source-attributed summary; not independently verified. Verify before acting."
+
+
+def context_line(candidate: Candidate) -> str:
+    """Short, factual context drawn only from known fields (no invented detail)."""
+    bits: list[str] = []
+    cves = extract_cves(candidate.title, candidate.summary)
+    if candidate.kind == "kev":
+        bits.append("CISA KEV")
+    if cves:
+        bits.append(", ".join(cves))
+    src = clean_text(candidate.source)
+    if src:
+        bits.append(f"source {src}")
+    if candidate.published:
+        bits.append(f"published {candidate.published.date().isoformat()}")
+    return "; ".join(bits)
+
+
 def build_x_post(candidate: Candidate) -> str:
-    # Fallback-only: plain, factual headline post. Source URL appended later by queue format/intent builder.
+    # Short factual lead + short context + source-attributed note. Source URL appended later
+    # by queue format/intent builder. Kept SINGLE-LINE: the X queue splits on a blank line,
+    # and make_intent collapses whitespace. Whole post must fit X_TWEET_MAX_CHARS with a
+    # X_URL_CHARS-counted appended URL.
     prefix = "Cybersecurity update:"
-    # Leave room inside X_TWEET_MAX_CHARS for the "\n\n" + source URL appended at publish time.
-    title = clean_text(candidate.title, X_BASE_MAX_CHARS - len(prefix) - 1)
+    context = context_line(candidate)
+    note = SOURCE_ATTRIBUTED_NOTE_X
+    reserved = X_URL_APPEND_BUDGET + (len(context) + 2 if context else 0) + (len(note) + 2 if note else 0)
+    title = clean_text(candidate.title, max(10, X_TWEET_MAX_CHARS - len(prefix) - 1 - reserved))
     base = f"{prefix} {title}"
-    return clean_text(base, X_BASE_MAX_CHARS)
+    if context:
+        base += f" {context}."
+    base += f" {note}"
+    return base
 
 
 def tweet_length(text: str) -> int:
@@ -413,12 +441,15 @@ def tweet_length(text: str) -> int:
 def build_linkedin_post(candidate: Candidate) -> str:
     title = clean_text(candidate.title, 180)
     summary = clean_text(candidate.summary, 300)
+    context = context_line(candidate)
     lines = [
         f"Cybersecurity update: {title}",
         "",
         summary if summary else "Summary is limited; review the original source for full details.",
         "",
-        "Defender note: verify the details against the original source and prioritize action based on exposure in your environment.",
+        f"Context: {context}." if context else "Context: source details are limited; review the original source.",
+        "",
+        SOURCE_ATTRIBUTED_NOTE_LINKEDIN,
         "",
         f"Source: {candidate.url}",
     ]
