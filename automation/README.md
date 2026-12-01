@@ -12,6 +12,8 @@ This folder contains the automation for the daily cybersecurity draft pipeline.
 
 X and LinkedIn drafts include a short factual lead, a short factual `Context` (kind, CVE, source, published date — only known facts), and a **source-attributed note** ("not independently verified; verify before acting"). X stays single-line and is validated so the final published tweet (post + appended URL) fits X's 280-char limit (URLs count as 23). Blog posts keep their existing structure.
   - `_posts/YYYY-MM-DD-*.md` — Jekyll blog draft on blog days / forced runs
+
+Blog drafts keep fact matter only; nothing is truncated with `...`/`…`. Front-matter `description` is kept for Jekyll listing/SEO; the repetitive `## Summary` section is **not** added. Source attribution + `**CVEs mentioned:**` + `## Technical details` (source-style paragraphs, reflowed short paragraphs for readability, no trailing ellipsis) + `## Impact` + `## Sources` + a "verify before publishing" note. **`## What is unknown` and `## What defenders should do` are not generated.** Text is cut at sentence/word boundaries, never mid-word with `....`.
   - `automation/covered/YYYY-MM-DD.txt` — covered source URLs (one file per day)
   - `automation/covered_titles.txt` — title fingerprints of drafted stories (cross-day, cross-source dedupe)
   - `automation/covered_cves.txt` — CVE ids already drafted (so a CVE isn't re-drafted from a different source)
