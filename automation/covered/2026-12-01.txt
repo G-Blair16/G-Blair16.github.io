@@ -4,3 +4,4 @@ https://nvd.nist.gov/vuln/detail/CVE-2026-61500
 https://thehackernews.com/2026/11/weekly-recap-1password-breach-iphone.html
 https://www.bleepingcomputer.com/news/security/canada-says-ai-driven-attack-breached-its-export-permit-system/
 https://www.bleepingcomputer.com/news/security/japans-largest-power-company-jera-confirms-breach-operations-unaffected/
+https://www.bleepingcomputer.com/news/security/cisa-orders-feds-to-patch-critical-hfs-flaw-exploited-in-attacks-by-thursday/
