@@ -344,3 +344,87 @@ def test_technical_details_no_trailing_ellipsis():
     tech = post.split("## Technical details", 1)[1].split("## Impact", 1)[0].strip()
     assert not tech.endswith(("…", "..."))
     assert len(tech) <= draft.TECHNICAL_CHARS + 50
+
+
+# --- regression tests: Technical details not functioning well ---
+
+def test_clean_paragraphs_preserves_markdown_lists():
+    raw = ("Exposed data includes:\n"
+           "- Customer numbers\n"
+           "- Gender\n"
+           "- Dates of birth\n"
+           "- Purchased product names\n\n"
+           "Closing sentence follows.")
+    out = draft.clean_paragraphs(raw, 10000)
+    # list items stay on their own contiguous lines, not flattened into "- a - b - c"
+    assert "- Customer numbers\n- Gender\n- Dates of birth\n- Purchased product names" in out
+    assert "- Customer numbers - Gender" not in out
+    assert "- Customer numbers -" not in out
+    # list separated from prose by a blank line
+    assert "Exposed data includes:\n\n- Customer numbers" in out
+    assert "- Purchased product names\n\nClosing sentence follows." in out
+
+
+def test_clean_paragraphs_preserves_ordered_lists_and_not_reflowed():
+    raw = ("Steps:\n"
+           "1. Patch the plugin. Two sentences here. Third sentence. Fourth sentence.\n"
+           "2. Restart the service.\n"
+           "3. Verify.")
+    out = draft.clean_paragraphs(raw, 10000)
+    # ordered list preserved; list item with many sentences NOT reflowed/split
+    assert "1. Patch the plugin. Two sentences here. Third sentence. Fourth sentence." in out
+    assert "1. Patch the plugin.\n\nTwo sentences" not in out
+    assert "2. Restart the service." in out and "3. Verify." in out
+
+
+def test_technical_details_preserves_source_lists():
+    cand = draft.Candidate(title="Breach exposes records", url="https://example.com", source="s",
+                           published=None, summary="data breach", kind="rss")
+    article = ("The exposed data types include:\n"
+               "- Customer numbers\n- Gender\n- Dates of birth\n\n"
+               "No passwords were exposed.")
+    post = draft.build_blog_markdown(cand, article, "2026-11-29")
+    tech = post.split("## Technical details", 1)[1].split("## Impact", 1)[0]
+    assert "- Customer numbers\n- Gender\n- Dates of birth" in tech
+    assert "- Customer numbers - Gender" not in tech
+
+
+def test_blog_day_prefers_candidate_with_article_text(monkeypatch, tmp_path):
+    setup_paths(monkeypatch, tmp_path)
+    ref = dt.datetime(2026, 11, 27, tzinfo=dt.timezone.utc)   # Friday -> blog day (BLOG_WEEKDAYS=4)
+    monkeypatch.setenv("BLOG_WEEKDAYS", "4")
+    c1 = draft.Candidate(title="Story one vulnerability", url="https://example.com/a", source="s", published=None, summary="x", kind="rss")
+    c2 = draft.Candidate(title="Story two vulnerability", url="https://example.com/b", source="s", published=None, summary="y", kind="rss")
+    monkeypatch.setattr(draft, "select_candidates", lambda *a, **k: [c1, c2])
+
+    def fake_fetch(url):
+        if url == "https://example.com/a":
+            return ""                       # no article text extracted
+        return "Real technical detail about the vulnerability. Patch it."
+    monkeypatch.setattr(draft, "fetch_article_text", fake_fetch)
+
+    result = draft.draft(reference=ref, force_blog=False)
+    assert result["drafted"] is True
+    # socially-valid first candidate has no article; blog day prefers one with technical detail
+    assert result["selected"].url == "https://example.com/b"
+    assert result["blog_path"]
+    blog = (tmp_path / "_posts").glob("2026-11-27-*.md")
+    post = list(blog)[0].read_text(encoding="utf-8")
+    assert "Real technical detail about the vulnerability." in post
+    assert "Technical details were limited in the extracted source text." not in post
+
+
+def test_blog_day_still_drafts_when_no_article_text(monkeypatch, tmp_path):
+    setup_paths(monkeypatch, tmp_path)
+    ref = dt.datetime(2026, 11, 27, tzinfo=dt.timezone.utc)   # Friday -> blog day
+    monkeypatch.setenv("BLOG_WEEKDAYS", "4")
+    c1 = draft.Candidate(title="Lonely vulnerability", url="https://example.com/a", source="s", published=None, summary="x", kind="rss")
+    monkeypatch.setattr(draft, "select_candidates", lambda *a, **k: [c1])
+    monkeypatch.setattr(draft, "fetch_article_text", lambda url: "")
+
+    result = draft.draft(reference=ref, force_blog=False)
+    assert result["drafted"] is True            # social draft still produced
+    assert result["blog_path"]                  # blog still written as last resort
+    post = list((tmp_path / "_posts").glob("2026-11-27-*.md"))[0].read_text(encoding="utf-8")
+    assert "## Technical details" in post
+    assert "Technical details were limited in the extracted source text." in post   # honest fallback
