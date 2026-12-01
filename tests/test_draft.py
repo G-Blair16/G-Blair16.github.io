@@ -227,3 +227,53 @@ def test_blog_date_has_timezone():
     cand = draft.Candidate(title="t", url="https://example.com", source="s", published=None, summary="s")
     post = draft.build_blog_markdown(cand, "", "2026-11-29")
     assert "date: 2026-11-29 00:00:00 +0000" in post
+
+
+# --- regression tests: short factual lead + context + source-attributed note (X & LinkedIn only) ---
+
+def _cand(**kw):
+    base = dict(title="CVE-2026-1 vulnerability in Example", url="https://example.com/story",
+                source="Example Sec", published=dt.datetime(2026, 11, 28, tzinfo=dt.timezone.utc),
+                summary="An issue was found.", kind="rss", cve_id="")
+    base.update(kw)
+    return draft.Candidate(**base)
+
+
+def test_x_post_single_line_with_context_and_note():
+    c = _cand(kind="kev", cve_id="CVE-2026-1")
+    post = draft.build_x_post(c)
+    assert "\n" not in post                      # X queue splits on blank line; make_intent flattens
+    assert post.startswith("Cybersecurity update:")
+    assert "CVE-2026-1" in post                  # short factual context
+    assert "source Example Sec" in post
+    assert "published 2026-11-28" in post
+    assert draft.SOURCE_ATTRIBUTED_NOTE_X in post
+    # final published tweet (with appended URL) still fits X
+    assert draft.tweet_length(post + "\n\n" + c.url) <= draft.X_TWEET_MAX_CHARS
+
+
+def test_x_post_validated_with_context_fits():
+    c = _cand(title="T" * 400)
+    post = draft.build_x_post(c)
+    assert draft.validate_draft(c, post, "linkedin") == []
+
+
+def test_linkedin_adds_context_and_source_attributed_note():
+    c = _cand(kind="kev", cve_id="CVE-2026-1")
+    out = draft.build_linkedin_post(c)
+    assert out.startswith("Cybersecurity update:")
+    assert "Context:" in out
+    assert "CISA KEV" in out
+    assert "CVE-2026-1" in out
+    assert "source Example Sec" in out
+    assert draft.SOURCE_ATTRIBUTED_NOTE_LINKEDIN in out
+    assert f"Source: {c.url}" in out
+
+
+def test_blog_structure_unchanged_by_social_changes():
+    c = _cand()
+    post = draft.build_blog_markdown(c, "article text", "2026-11-29")
+    # blog keeps its structure; no social 'Context'/'source-attributed' preamble injected
+    assert "## Summary" in post and "## Sources" in post
+    assert "## What defenders should do" in post
+    assert draft.SOURCE_ATTRIBUTED_NOTE_LINKEDIN not in post

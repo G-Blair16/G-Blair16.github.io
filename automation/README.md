@@ -9,6 +9,8 @@ This folder contains the automation for the daily cybersecurity draft pipeline.
 - It writes:
   - `_x_queue/YYYY-MM-DD.txt` — X post text + blank line + source URL
   - `_linkedin_queue/YYYY-MM-DD.txt` — LinkedIn draft text
+
+X and LinkedIn drafts include a short factual lead, a short factual `Context` (kind, CVE, source, published date — only known facts), and a **source-attributed note** ("not independently verified; verify before acting"). X stays single-line and is validated so the final published tweet (post + appended URL) fits X's 280-char limit (URLs count as 23). Blog posts keep their existing structure.
   - `_posts/YYYY-MM-DD-*.md` — Jekyll blog draft on blog days / forced runs
   - `automation/covered/YYYY-MM-DD.txt` — covered source URLs (one file per day)
   - `automation/covered_titles.txt` — title fingerprints of drafted stories (cross-day, cross-source dedupe)
