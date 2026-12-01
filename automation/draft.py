@@ -39,6 +39,7 @@ MAX_CANDIDATES = 30
 MAX_ARTICLE_FETCHES = 5      # cap article fetches per run (sequential, stops at first valid)
 SUMMARY_CHARS = 200
 ARTICLE_CHARS = 9000
+TECHNICAL_CHARS = 1800   # technical-details budget; output rendered as short paragraphs
 
 # X.com post length (https://help.x.com): 280 chars; every URL counts as X_URL_CHARS (t.co).
 X_TWEET_MAX_CHARS = 280
@@ -139,12 +140,75 @@ def parse_datetime(entry: dict) -> dt.datetime | None:
 
 
 def clean_text(text: str, limit: int | None = None) -> str:
-    # Strip common feed truncation markers like "[...]" that leak in from RSS summaries.
+    # Strip common feed truncation markers that leak in from RSS ("[...]", trailing "..."/"…").
     text = re.sub(r"\s*\[\.\.\.\]", "", text or "")
     text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"(\.\.\.|…)\s*$", "", text).strip()
     if limit is not None and len(text) > limit:
-        return text[: limit - 1].rstrip() + "…"
+        return truncate_boundary(text, limit)
     return text
+
+
+def truncate_boundary(text: str, limit: int) -> str:
+    """Truncate to `limit` without adding an ellipsis; prefer ending on a sentence,
+    else a word boundary. Never leaves trailing '...'/'…'."""
+    if len(text) <= limit:
+        return text.strip()
+    cut = text[:limit]
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    out = ""
+    for sent in sentences:
+        candidate = (out + " " + sent).strip() if out else sent
+        if len(candidate) > limit:
+            break
+        out = candidate
+    if out:
+        return out.strip()
+    word = cut.rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return (word or cut).strip()
+
+
+def clean_paragraphs(text: str, limit: int | None = None, max_sentences_per_para: int = 3) -> str:
+    """Clean article text into readable "\n\n"-separated paragraphs for Markdown.
+
+    Preserves source paragraph breaks; reflows very long paragraphs into ~max_sentences
+    chunks; collapses inner whitespace; strips "[...]"/trailing ellipses; truncates to
+    `limit` on a paragraph/sentence boundary without adding "...".
+    """
+    raw = re.sub(r"\s*\[\.\.\.\]", "", text or "")
+    raw = re.sub(r"(\.\.\.|…)\s*$", "", raw).strip()
+    source_paras = [re.sub(r"[ \t]+", " ", p).strip() for p in re.split(r"\n\s*\n", raw)]
+    # collapse stray single newlines inside a paragraph
+    source_paras = [re.sub(r"\n+", " ", p).strip() for p in source_paras if p.strip()]
+
+    paras: list[str] = []
+    for p in source_paras:
+        if len(p.split()) <= 2:                 # keep short lines (headings/lists) as-is
+            paras.append(p)
+            continue
+        sentences = [x for x in re.split(r"(?<=[.!?])\s+", p) if x.strip()]
+        if len(sentences) <= max_sentences_per_para:
+            paras.append(p)
+        else:
+            for i in range(0, len(sentences), max_sentences_per_para):
+                paras.append(" ".join(sentences[i:i + max_sentences_per_para]).strip())
+
+    out = "\n\n".join(paras)
+    out = re.sub(r"(\.\.\.|…)\s*$", "", out).strip()
+    if limit is not None and len(out) > limit:
+        # truncate on a paragraph boundary, then a sentence boundary; no trailing ellipsis
+        kept: list[str] = []
+        total = 0
+        for para in out.split("\n\n"):
+            if total + len(para) + 2 > limit and kept:
+                break
+            kept.append(para)
+            total += len(para) + 2
+        out = "\n\n".join(kept).strip()
+        if len(out) > limit:
+            out = truncate_boundary(out.replace("\n\n", " "), limit)
+        out = re.sub(r"(\.\.\.|…)\s*$", "", out).strip()
+    return out
 
 
 def slugify(text: str) -> str:
@@ -386,7 +450,7 @@ def fetch_article_text(url: str) -> str:
     try:
         resp = http_get(url, headers={"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"})
         text = trafilatura.extract(resp.text, include_comments=False, include_tables=False) or ""
-        return clean_text(text, ARTICLE_CHARS)
+        return clean_paragraphs(text, ARTICLE_CHARS)
     except Exception as e:
         log(f"Warning: article fetch failed ({url}): {e}")
         return ""
@@ -525,63 +589,10 @@ def impact_for(kind: str) -> str:
             "validate and remediate. " + base)
 
 
-def defenders_for(kind: str) -> list[str]:
-    """Defender checklist tailored to story kind (not one-size-fits-all)."""
-    communicate = "Communicate verified findings to stakeholders before taking disruptive action."
-    if kind in ("kev", "vulnerability"):
-        return [
-            *(["Treat this as a CISA KEV item: prioritize remediation for exposed or business-critical assets."] if kind == "kev" else []),
-            "Identify affected assets, versions, and internet exposure in your environment.",
-            "Apply vendor patches or mitigations as soon as they are available and validated.",
-            "Restrict exposure (network segmentation, disable unused services) until patched.",
-            "Review logs, EDR, and network telemetry for attempted exploitation.",
-            communicate,
-        ]
-    if kind == "ransomware":
-        return [
-            "Isolate affected systems to stop spread; preserve evidence before remediation.",
-            "Verify backup integrity and restore from known-good backups.",
-            "Review logs and EDR for lateral movement and exfiltration.",
-            "Reset credentials and enforce MFA/least privilege for affected accounts.",
-            communicate,
-        ]
-    if kind == "breach":
-        return [
-            "Determine what data and which accounts or people were exposed.",
-            "Notify affected users per your obligations; advise monitoring for fraud.",
-            "Rotate any exposed credentials; enforce MFA and least privilege.",
-            "Review access logs for signs of unauthorized use.",
-            "Check legal/regulatory notification requirements.",
-        ]
-    if kind == "phishing":
-        return [
-            "Block malicious sender domains, URLs, and attachments at the mail gateway.",
-            "Reset credentials for anyone who clicked or entered information.",
-            "Report the message to your mail security provider.",
-            "Warn users and reinforce MFA; review for follow-on malware.",
-            communicate,
-        ]
-    if kind == "malware":
-        return [
-            "Isolate infected systems to stop spread.",
-            "Scan and remediate; reimage if integrity cannot be verified.",
-            "Reset credentials used on infected systems.",
-            "Review telemetry for persistence and C2.",
-            communicate,
-        ]
-    return [
-        "Identify affected assets, versions, and exposure in your environment.",
-        "Apply vendor patches or mitigations as soon as they are available and validated.",
-        "Review logs, EDR, email, and network telemetry for related suspicious activity.",
-        "Enforce least privilege where possible.",
-        communicate,
-    ]
-
-
 def build_blog_markdown(candidate: Candidate, article_text: str, date_str: str) -> str:
     title = clean_text(candidate.title)
     summary = clean_text(candidate.summary, 320) or "Source summary was limited; see the linked source for full details."
-    article_note = clean_text(article_text, 1800)
+    article_note = clean_paragraphs(article_text, TECHNICAL_CHARS)
     cves = extract_cves(candidate.title, candidate.summary, article_text)
     lowered = f"{candidate.title} {candidate.summary} {article_text}".lower()
 
@@ -602,18 +613,11 @@ def build_blog_markdown(candidate: Candidate, article_text: str, date_str: str) 
     tags = list(dict.fromkeys(tags))
 
     kind = story_kind(candidate, lowered, cves)
-    defenders = defenders_for(kind)
     impact = impact_for(kind)
 
     technical = article_note if article_note else "Technical details were limited in the extracted source text."
-    unknowns = []
-    if cves:
-        unknowns.append(f"Confirm CVE details and remediation status for: {', '.join(cves)}.")
-    if kind in ("kev", "vulnerability"):
-        unknowns.append("Full affected version ranges and patch status should be confirmed from the original source/vendor advisory.")
-    if kind in ("breach", "ransomware"):
-        unknowns.append("Exactly which data was exposed, and who was affected, should be confirmed from the original source.")
-    unknowns.append("Any attribution, victim scope, or exploitation scale not explicitly stated in the source is unknown.")
+    # Keep factual attribution + CVE list once; no repeated summary, no boilerplate sections.
+    source_line = f"Source: [{candidate.source}]({candidate.url})"
 
     fm_tags = ", ".join(f'"{t}"' for t in tags)
     cve_line = f"**CVEs mentioned:** {', '.join(cves)}" if cves else "**CVEs mentioned:** None explicitly identified in extracted source text."
@@ -625,11 +629,7 @@ source: "{candidate.url}"
 description: "{summary.replace('"', "'")}"
 ---
 
-## Summary
-
-{summary}
-
-Source: [{candidate.source}]({candidate.url})
+{source_line}
 
 {cve_line}
 
@@ -640,14 +640,6 @@ Source: [{candidate.source}]({candidate.url})
 ## Impact
 
 {impact}
-
-## What defenders should do
-
-{chr(10).join(f'- {d}' for d in defenders)}
-
-## What is unknown
-
-{chr(10).join(f'- {u}' for u in unknowns)}
 
 ## Sources
 

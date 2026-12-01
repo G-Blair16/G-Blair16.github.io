@@ -71,7 +71,8 @@ def test_draft_normal_path_with_forced_blog(monkeypatch, tmp_path: Path):
     assert "title:" in post_text
     assert "tags:" in post_text
     assert "source:" in post_text
-    assert "## Summary" in post_text
+    assert "## Technical details" in post_text
+    assert "## Summary" not in post_text            # repetitive summary section removed
     assert "Compiled from source material; verify against the original sources before publishing." in post_text
 
 
@@ -211,16 +212,26 @@ def test_tags_not_set_from_article_body():
     assert "breach" in tags_line
 
 
-def test_kind_specific_defender_advice():
+def test_removed_sections_and_no_repetition():
+    cand = draft.Candidate(title="t", url="https://example.com", source="s", published=None, summary="a summary")
+    post = draft.build_blog_markdown(cand, "article text", "2026-11-29")
+    # removed boilerplate sections
+    assert "## What defenders should do" not in post
+    assert "## What is unknown" not in post
+    # repetitive summary section removed; factual description retained in front matter
+    assert "## Summary" not in post
+    assert 'description: "a summary"' in post
+    assert post.count("a summary") <= 1                     # summary not duplicated in body
+    assert "## Sources" in post and "## Impact" in post     # kept
+
+
+def test_kind_specific_impact_retained():
     breach = draft.Candidate(title="Breach exposes records", url="https://example.com", source="s",
                              published=None, summary="data breach", kind="rss")
     vuln = draft.Candidate(title="CVE-2026-1 vulnerability", url="https://example.com", source="s",
                            published=None, summary="vulnerability", kind="rss")
-    breach_post = draft.build_blog_markdown(breach, "", "2026-11-29")
-    vuln_post = draft.build_blog_markdown(vuln, "", "2026-11-29")
-    assert "notify affected users" in breach_post.lower()
-    assert "patch" not in breach_post.split("## What defenders should do")[1].split("##")[0].lower()
-    assert "patch" in vuln_post.lower()
+    assert "data may have been exposed" in draft.build_blog_markdown(breach, "", "2026-11-29").lower()
+    assert "exploit" in draft.build_blog_markdown(vuln, "", "2026-11-29").lower()
 
 
 def test_blog_date_has_timezone():
@@ -270,10 +281,66 @@ def test_linkedin_adds_context_and_source_attributed_note():
     assert f"Source: {c.url}" in out
 
 
-def test_blog_structure_unchanged_by_social_changes():
+def test_social_changes_do_not_inject_social_preamble_into_blog():
     c = _cand()
     post = draft.build_blog_markdown(c, "article text", "2026-11-29")
-    # blog keeps its structure; no social 'Context'/'source-attributed' preamble injected
-    assert "## Summary" in post and "## Sources" in post
-    assert "## What defenders should do" in post
+    # no social 'Context'/'source-attributed' preamble injected into the blog
     assert draft.SOURCE_ATTRIBUTED_NOTE_LINKEDIN not in post
+    assert draft.SOURCE_ATTRIBUTED_NOTE_X not in post
+    assert "## Technical details" in post and "## Sources" in post
+
+
+# --- regression tests: no trailing '....'/'…'; technical details as paragraphs; repetition removed ---
+
+def test_no_ellipsis_at_end_of_description_or_summary():
+    long_summary = ("Sentence one is here. Sentence two follows it. " * 30) + "final words [...]"
+    cand = draft.Candidate(title="t", url="https://example.com", source="s", published=None, summary=long_summary)
+    post = draft.build_blog_markdown(cand, "article body text.", "2026-11-29")
+    # front-matter description
+    desc = [l for l in post.splitlines() if l.startswith("description:")][0]
+    assert not desc.rstrip('"').rstrip().endswith(("…", "...", "[...]"))
+    # nothing in the generated post ends with a truncation marker
+    for line in post.splitlines():
+        assert not line.rstrip().endswith(("…", "...", "[...]")), line
+    # no '[...]' marker anywhere
+    assert "[...]" not in post
+    assert "…" not in post
+
+
+def test_clean_text_truncates_without_ellipsis_at_boundary():
+    text = "Alpha beta gamma. Delta epsilon zeta. Eta theta iota. " * 10
+    out = draft.clean_text(text, 40)
+    assert len(out) <= 40
+    assert not out.endswith(("…", "...", "[...]"))
+    assert out.endswith((".", "!", "?")) or " " not in out[-1:]   # sentence or word boundary
+    assert "Alpha beta gamma." in out
+
+
+def test_clean_paragraphs_preserves_and_reflows():
+    raw = "Para one sentence one. Sentence two.\n\nPara two here.\n\n" + ("Long para sentence. " * 12)
+    out = draft.clean_paragraphs(raw, limit=10000, max_sentences_per_para=2)
+    paras = [p for p in out.split("\n\n") if p]
+    assert len(paras) >= 3                       # source breaks kept; long para reflowed
+    assert "Para one sentence one. Sentence two." in out
+    assert not out.endswith(("…", "..."))
+    assert "[...]" not in out
+
+
+def test_technical_details_rendered_as_paragraphs():
+    cand = draft.Candidate(title="t", url="https://example.com", source="s", published=None, summary="s")
+    article = ("First paragraph of technical detail. It has two sentences.\n\n"
+               "Second paragraph explains more. Another sentence here.\n\n"
+               "Third paragraph adds context. Final sentence.")
+    post = draft.build_blog_markdown(cand, article, "2026-11-29")
+    tech = post.split("## Technical details", 1)[1].split("## Impact", 1)[0]
+    assert tech.count("\n\n") >= 2               # multiple paragraphs
+    assert not tech.rstrip().endswith(("…", "..."))
+
+
+def test_technical_details_no_trailing_ellipsis():
+    cand = draft.Candidate(title="t", url="https://example.com", source="s", published=None, summary="s")
+    long_article = ("Detail sentence number one. " * 400)
+    post = draft.build_blog_markdown(cand, long_article, "2026-11-29")
+    tech = post.split("## Technical details", 1)[1].split("## Impact", 1)[0].strip()
+    assert not tech.endswith(("…", "..."))
+    assert len(tech) <= draft.TECHNICAL_CHARS + 50
