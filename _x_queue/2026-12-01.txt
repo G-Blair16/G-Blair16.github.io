@@ -1,3 +1,3 @@
-Cybersecurity update: CVE-2026-125160: TYPO3 CMS Information Disclosure Vulnerability CISA KEV; CVE-2026-125160; source CISA KEV; published 2026-11-30. Source-attributed; verify before acting.
+Cybersecurity update: CVE-2026-61500: Rejetto HTTP File Server (HFS) Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG) CISA KEV; CVE-2026-61500; source CISA KEV; published 2026-11-30. Source-attributed; verify before acting.
 
-https://nvd.nist.gov/vuln/detail/CVE-2026-125160
+https://nvd.nist.gov/vuln/detail/CVE-2026-61500

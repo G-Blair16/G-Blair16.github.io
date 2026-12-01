@@ -1,2 +1,3 @@
 https://thehackernews.com/2026/12/hackers-target-critical-wp-rocket-flaw.html
 https://nvd.nist.gov/vuln/detail/CVE-2026-125160
+https://nvd.nist.gov/vuln/detail/CVE-2026-61500
