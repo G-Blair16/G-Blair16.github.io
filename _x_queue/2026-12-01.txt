@@ -1,3 +1,3 @@
-Cybersecurity update: Canada says AI-driven attack breached its export permit system source BleepingComputer; published 2026-12-01. Source-attributed; verify before acting.
+Cybersecurity update: Japan's largest power company JERA hacked, operations unaffected source BleepingComputer; published 2026-12-01. Source-attributed; verify before acting.
 
-https://www.bleepingcomputer.com/news/security/canada-says-ai-driven-attack-breached-its-export-permit-system/
+https://www.bleepingcomputer.com/news/security/japans-largest-power-company-jera-confirms-breach-operations-unaffected/

@@ -1,9 +1,9 @@
-Cybersecurity update: Canada says AI-driven attack breached its export permit system
+Cybersecurity update: Japan's largest power company JERA hacked, operations unaffected
 
-Canada's federal government took its New Export Controls Online (NEXCOL) system offline after hackers breached it using AI-powered tools.
+JERA, Japan's largest power generation company, disclosed a data breach over the weekend after attackers breached its systems and stole data.
 
 Context: source BleepingComputer; published 2026-12-01.
 
 Source-attributed summary; not independently verified. Verify before acting.
 
-Source: https://www.bleepingcomputer.com/news/security/canada-says-ai-driven-attack-breached-its-export-permit-system/
+Source: https://www.bleepingcomputer.com/news/security/japans-largest-power-company-jera-confirms-breach-operations-unaffected/
