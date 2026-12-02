@@ -28,3 +28,6 @@ secrets.json
 
 automation/draft_pr_body.md
 automation/draft_summary.md
+
+# local setup docs (not committed)
+setup.md

@@ -1143,7 +1143,7 @@ img {
   word-break: break-all;
 }
 .post-source a {
-  color: var(--link);
+  color: blue;
 }
 
 /* ── mobile fix: don't let width/height attributes stretch images; clip profile to circle ── */
@@ -1286,6 +1286,82 @@ html[data-theme="dark"] .skills-section .sk-tag {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 html[data-theme="dark"] .skills-section .sk-tag:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ── DARK MODE: nav bar must stay visible (esp. hamburger + items) ── */
+.header-menu-switch {
+  color: var(--text);
+}
+.header-menu-title-item {
+  color: var(--text);
+}
+html[data-theme="dark"] .header-menu-switch {
+  color: #f1f5f9;
+  background: transparent;
+}
+html[data-theme="dark"] .header-menu-switch .icon-menu {
+  stroke: currentColor;
+  fill: currentColor;
+}
+html[data-theme="dark"] .header-menu-title-item {
+  color: #e5e7eb;
+}
+html[data-theme="dark"] .header-menu-title-item.is-active {
+  color: var(--accent);
+}
+html[data-theme="dark"] .header-menu-title-item:hover {
+  color: #cbd5e1;
+}
+html[data-theme="dark"] .theme-toggle {
+  color: #e5e7eb;
+}
+
+/* ── post description: more appealing (higher contrast + softer type) ── */
+.post-description {
+  color: var(--text); /* was var(--muted); full contrast */
+  font-size: 1.08em;
+  line-height: 1.6;
+  font-weight: 400;
+  font-style: italic; /* distinguish lead from body */
+  margin: 12px 0 16px;
+  max-width: 62ch;
+  opacity: 0.92;
+}
+html[data-theme="dark"] .post-description {
+  color: #e5e7eb;
+}
+
+/* ── "Back to blog": clearer, more appealing link styling ── */
+.post-back {
+  margin: 0 0 18px;
+  font-size: 0.9em;
+}
+.post-back a {
+  color: var(--text); /* was var(--muted) */
+  font-weight: 500;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  line-height: 1.2;
+}
+.post-back a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface-2);
+}
+html[data-theme="dark"] .post-back a {
+  color: #e5e7eb;
+  background: var(--surface);
+  border-color: var(--border);
+}
+html[data-theme="dark"] .post-back a:hover {
   border-color: var(--accent);
   color: var(--accent);
 }
