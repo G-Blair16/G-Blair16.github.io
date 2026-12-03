@@ -1,3 +1,3 @@
-Cybersecurity update: Accenture, Foxconn confirm breaches after ransomware groups claim attacks source The Record; published 2026-12-02. Source-attributed; verify before acting.
+Cybersecurity update: Osaic Wealth data breach impacts personal info of 3.3 million people source BleepingComputer; published 2026-12-02. Source-attributed; verify before acting.
 
-https://therecord.media/accenture-foxconn-ransomware-cyber
+https://www.bleepingcomputer.com/news/security/osaic-wealth-data-breach-impacts-personal-info-of-33-million-people/

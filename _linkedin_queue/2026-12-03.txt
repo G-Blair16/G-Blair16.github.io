@@ -1,9 +1,9 @@
-Cybersecurity update: Accenture, Foxconn confirm breaches after ransomware groups claim attacks
+Cybersecurity update: Osaic Wealth data breach impacts personal info of 3.3 million people
 
-The technology companies Foxconn and Accenture each confirmed separate cybersecurity breaches following claims made by two ransomware gangs about stolen data.
+Independent broker-dealer and investment adviser Osaic Wealth is notifying customers about a security breach that exposed sensitive personal information.
 
-Context: source The Record; published 2026-12-02.
+Context: source BleepingComputer; published 2026-12-02.
 
 Source-attributed summary; not independently verified. Verify before acting.
 
-Source: https://therecord.media/accenture-foxconn-ransomware-cyber
+Source: https://www.bleepingcomputer.com/news/security/osaic-wealth-data-breach-impacts-personal-info-of-33-million-people/
