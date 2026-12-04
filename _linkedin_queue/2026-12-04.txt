@@ -1,0 +1,9 @@
+Cybersecurity update: CISA Adds One Known Exploited Vulnerability to Catalog
+
+<p>CISA has added one new vulnerability to its&nbsp;<a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">Known Exploited Vulnerabilities (KEV) Catalog</a>, based on evidence of
+
+Context: source CISA Advisories; published 2026-12-03.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://www.cisa.gov/news-events/alerts/2026/12/03/cisa-adds-one-known-exploited-vulnerability-catalog
