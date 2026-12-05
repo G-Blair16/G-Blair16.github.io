@@ -1,0 +1,9 @@
+Cybersecurity update: Exposing a Vulnerable Keycloak Server to the Internet, (Fri, Dec 4th)
+
+<p>About two weeks ago, the "Java4Shell" vulnerability was announced and patched (CVE-2026-114938).
+
+Context: CVE-2026-114938; source SANS ISC; published 2026-12-04.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://isc.sans.edu/diary/rss/33576
