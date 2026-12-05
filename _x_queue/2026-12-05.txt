@@ -1,0 +1,3 @@
+Cybersecurity update: Exposing a Vulnerable Keycloak Server to the Internet, (Fri, Dec 4th) CVE-2026-114938; source SANS ISC; published 2026-12-04. Source-attributed; verify before acting.
+
+https://isc.sans.edu/diary/rss/33576
