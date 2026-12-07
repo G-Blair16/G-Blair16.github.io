@@ -1,0 +1,3 @@
+Cybersecurity update: CISA warns of actively exploited Microsoft Azure vulnerability CVE-2026-139934; source BleepingComputer; published 2026-12-07. Source-attributed; verify before acting.
+
+https://www.bleepingcomputer.com/news/security/cisa-warns-of-actively-exploited-microsoft-azure-vulnerability/
