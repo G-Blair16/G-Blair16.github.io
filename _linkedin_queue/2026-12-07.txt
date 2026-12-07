@@ -1,0 +1,9 @@
+Cybersecurity update: CISA warns of actively exploited Microsoft Azure vulnerability
+
+The US Cybersecurity and Infrastructure Security Agency (CISA) ordered government agencies to mitigate a Microsoft Azure API Management (APIM) flaw (tracked as CVE-2026-139934) that has been
+
+Context: CVE-2026-139934; source BleepingComputer; published 2026-12-07.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://www.bleepingcomputer.com/news/security/cisa-warns-of-actively-exploited-microsoft-azure-vulnerability/
