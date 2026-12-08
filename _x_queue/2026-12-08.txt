@@ -1,0 +1,3 @@
+Cybersecurity update: New Microsoft Exchange Zero-Day CVE-2026-145693 Under Active Attack with No Patch Available CVE-2026-145693; source The Hacker News; published 2026-12-07. Source-attributed; verify before acting.
+
+https://thehackernews.com/2026/12/new-microsoft-exchange-zero-day-cve.html
