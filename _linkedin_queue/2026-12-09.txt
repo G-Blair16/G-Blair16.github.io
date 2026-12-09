@@ -1,0 +1,9 @@
+Cybersecurity update: Microsoft December 2026 Patch Tuesday fixes 1,541 flaws, four zero days
+
+Today is Microsoft's December 2026 Patch Tuesday, with security updates addressing a record-breaking 1,541 vulnerabilities, including two publicly disclosed flaws and two zero-days exploited in
+
+Context: source BleepingComputer; published 2026-12-08.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://www.bleepingcomputer.com/news/microsoft/microsoft-december-2026-patch-tuesday-fixes-1-541-flaws-four-zero-days/
