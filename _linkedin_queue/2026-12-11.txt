@@ -1,0 +1,9 @@
+Cybersecurity update: Microsoft Issues Emergency Patch for Another Actively Exploited IIS RCE Vulnerability
+
+Microsoft has released an out-of-band security update for a critical vulnerability affecting Internet Information Services (IIS) that has been exploited in the wild.
+
+Context: source The Hacker News; published 2026-12-11.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/microsoft-releases-emergency-patch-for.html
