@@ -1,0 +1,3 @@
+Cybersecurity update: Microsoft Issues Emergency Patch for Another Actively Exploited IIS RCE Vulnerability source The Hacker News; published 2026-12-11. Source-attributed; verify before acting.
+
+https://thehackernews.com/2026/12/microsoft-releases-emergency-patch-for.html
