@@ -1,0 +1,9 @@
+Cybersecurity update: The Best Gift You Can Give This Holiday Season: A Secure Network, (Thu, Dec 10th)
+
+<p>Back in January 2025, I wrote a diary about a 12-year-old Netgear router vulnerability being actively exploited in the wild to install a Monero cryptocurrency miner &#x5b;1&#x5d;.
+
+Context: source SANS ISC; published 2026-12-11.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://isc.sans.edu/diary/rss/33604
