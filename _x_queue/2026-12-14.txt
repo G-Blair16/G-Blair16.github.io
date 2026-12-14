@@ -1,0 +1,3 @@
+Cybersecurity update: Mitel Issues Revised MiCollab Hardening Script for Actively Exploited Flaws Ahead of Patches source The Hacker News; published 2026-12-14. Source-attributed; verify before acting.
+
+https://thehackernews.com/2026/12/mitel-issues-revised-micollab-hardening.html

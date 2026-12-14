@@ -1,0 +1,9 @@
+Cybersecurity update: Mitel Issues Revised MiCollab Hardening Script for Actively Exploited Flaws Ahead of Patches
+
+Mitel has released an updated version of a hardening script to assist customers with reducing their exposure following the disclosure of security flaws in MiCollab and MiVoice Business Solution
+
+Context: source The Hacker News; published 2026-12-14.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/mitel-issues-revised-micollab-hardening.html
