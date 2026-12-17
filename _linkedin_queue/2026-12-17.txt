@@ -1,0 +1,9 @@
+Cybersecurity update: Cisco Discloses Actively Exploited CVSS 10.0 VPN RCE Flaw in ASA and FTD Firewalls
+
+A critical flaw in Cisco Secure Firewall ASA and FTD software has been exploited in the wild, Cisco warned yesterday.
+
+Context: source The Hacker News; published 2026-12-16.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/cisco-discloses-actively-exploited-cvss.html
