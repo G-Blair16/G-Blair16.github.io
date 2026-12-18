@@ -1,0 +1,9 @@
+Cybersecurity update: Drupal Warns of Actively Exploited Critical JSON:API Flaw That Can Expose Restricted Data
+
+Attackers are exploiting a critical vulnerability in Drupal's core JSON:API module that can expose restricted site data, the Drupal security team said yesterday.
+
+Context: source The Hacker News; published 2026-12-17.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/drupal-warns-of-actively-exploited.html
