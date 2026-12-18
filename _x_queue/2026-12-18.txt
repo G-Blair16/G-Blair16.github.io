@@ -1,0 +1,3 @@
+Cybersecurity update: Drupal Warns of Actively Exploited Critical JSON:API Flaw That Can Expose Restricted Data source The Hacker News; published 2026-12-17. Source-attributed; verify before acting.
+
+https://thehackernews.com/2026/12/drupal-warns-of-actively-exploited.html
