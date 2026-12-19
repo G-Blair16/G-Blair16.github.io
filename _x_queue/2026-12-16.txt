@@ -1,0 +1,3 @@
+Cybersecurity update: Hackers automate NemesIIS exploitation with self-spreading malware CVE-2026-142748; source BleepingComputer; published 2026-12-15. Source-attributed; verify before acting.
+
+https://www.bleepingcomputer.com/news/security/hackers-automate-nemesiis-exploitation-with-self-spreading-malware/
