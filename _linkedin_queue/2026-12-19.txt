@@ -1,0 +1,9 @@
+Cybersecurity update: New Barracuda ESG vulnerability exploited in zero-day attacks
+
+Barracuda Networks has released security patches to fix an Email Security Gateway (ESG) vulnerability exploited in command injection attacks.
+
+Context: source BleepingComputer; published 2026-12-18.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://www.bleepingcomputer.com/news/security/barracuda-patches-security-gateway-zero-day-exploited-in-attacks/
