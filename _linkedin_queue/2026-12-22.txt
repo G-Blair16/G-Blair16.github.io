@@ -1,0 +1,9 @@
+Cybersecurity update: Apple Patches iPhone Zero-Day Vulnerability Suspected of Exploitation in Targeted Attacks
+
+Apple on Monday released a new version of iOS and iPadOS to address a security flaw that it said may have been exploited in sophisticated attacks.
+
+Context: source The Hacker News; published 2026-12-22.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/apple-patches-iphone-zero-day.html
