@@ -1,0 +1,9 @@
+Cybersecurity update: ServiceNow warns of AI Platform zero-day exploited in attacks
+
+ServiceNow warned customers to patch a critical-severity zero-day vulnerability in its AI Platform that threat actors have been exploiting in the wild.
+
+Context: source BleepingComputer; published 2026-12-23.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://www.bleepingcomputer.com/news/security/servicenow-warns-of-ai-platform-zero-day-exploited-in-attacks/
