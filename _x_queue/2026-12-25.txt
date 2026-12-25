@@ -1,0 +1,3 @@
+Cybersecurity update: PaperCut Warns of Active Exploitation of Multiple Unpatched Flaws in Internet-Facing NG/MF Servers source The Hacker News; published 2026-12-24. Source-attributed; verify before acting.
+
+https://thehackernews.com/2026/12/papercut-warns-of-ai-generated-attacks.html
