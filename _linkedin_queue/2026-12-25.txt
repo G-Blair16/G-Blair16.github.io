@@ -1,0 +1,9 @@
+Cybersecurity update: PaperCut Warns of Active Exploitation of Multiple Unpatched Flaws in Internet-Facing NG/MF Servers
+
+PaperCut has warned that threat actors are actively exploiting multiple zero-day vulnerabilities in internet-facing instances of its NG/MF print management software through what it describes as
+
+Context: source The Hacker News; published 2026-12-24.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/papercut-warns-of-ai-generated-attacks.html
