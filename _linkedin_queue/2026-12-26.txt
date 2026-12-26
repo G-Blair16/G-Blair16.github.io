@@ -1,0 +1,9 @@
+Cybersecurity update: Nexi Breach Exposes Card Data From About 42,000 Transactions, Including Some CVVs
+
+Italian payments group Nexi has disclosed that it detected unauthorized access to its systems, allowing the attackers to harvest sensitive payment transaction data from a "limited number" of
+
+Context: source The Hacker News; published 2026-12-26.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/nexi-breach-exposes-card-data-from.html
