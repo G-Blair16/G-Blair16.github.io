@@ -1,0 +1,9 @@
+Cybersecurity update: Coinbase confirms Christmas Day exploit after $80 million in crypto withdrawals
+
+Cryptocurrency exchange Coinbase has confirmed that threat actors exploited a vulnerability in its platform on Christmas Day to steal corporate funds, following reports of over $86 million in
+
+Context: source BleepingComputer; published 2026-12-26.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://www.bleepingcomputer.com/news/security/coinbase-confirms-christmas-day-exploit-after-80-million-in-crypto-withdrawals/
