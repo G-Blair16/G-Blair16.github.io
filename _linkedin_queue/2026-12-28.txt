@@ -1,0 +1,9 @@
+Cybersecurity update: Intruder Breached Mistral AI's Vibe Sandboxes, Exposure of Customer Code and Secrets Unresolved
+
+An unidentified intruder accessed a limited number of Vibe sandboxes in early November, the French company Mistral AI told affected customers in an email last week.
+
+Context: source The Hacker News; published 2026-12-28.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/intruder-breached-mistral-ais-vibe.html
