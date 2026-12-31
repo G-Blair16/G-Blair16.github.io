@@ -1,0 +1,3 @@
+Cybersecurity update: CISA Flags 4 Actively Exploited Flaws in GLPI, CAREL and Nu.Validator Behind W3C Breach source The Hacker News; published 2026-12-30. Source-attributed; verify before acting.
+
+https://thehackernews.com/2026/12/cisa-flags-4-actively-exploited-flaws.html
