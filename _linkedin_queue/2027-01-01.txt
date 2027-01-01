@@ -1,0 +1,9 @@
+Cybersecurity update: ZeroTier Discloses Breach Linked to Suspected Zero-Day, Urges Users to Recreate Networks
+
+ZeroTier has disclosed details of a breach that involved unauthorized access to its systems by leveraging a suspected zero-day vulnerability in its Legacy Central platform.
+
+Context: source The Hacker News; published 2026-12-31.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://thehackernews.com/2026/12/zerotier-discloses-breach-linked-to.html
