@@ -1,0 +1,9 @@
+Cybersecurity update: CVE-2026-160777: Halo Service Solutions HaloPSA Authentication Bypass Using an Alternate Path or Channel Vulnerability
+
+Halo Service Solutions — HaloPSA — Halo Service Solutions HaloPSA contains an authentication bypass using an alternate path or channel vulnerability in the /api/Tickets endpoint that allows an
+
+Context: CISA KEV; CVE-2026-160777; source CISA KEV; published 2026-12-31.
+
+Source-attributed summary; not independently verified. Verify before acting.
+
+Source: https://nvd.nist.gov/vuln/detail/CVE-2026-160777
